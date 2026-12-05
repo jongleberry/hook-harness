@@ -30,7 +30,7 @@ These are `claude plugin eval` cases for the `hook-harness` skill. Each case ask
 
 † Earlier the same day, at commit dd4c7a0 (before the review edits to the push guidance), these also ran at 6 attempts against a control, main's skill, in the same session. Skill loaded 6 of 6 and answer passed 6 of 6 on both arms. That is a ceiling: it shows no harm, not a benefit. The control was not repeated at d057a28 (`HISTORY.md`).
 
-‡ A known failure. At 6 attempts per arm on three skill versions, including main's, it passed 0 of 6 every time and the skill loaded at most 1 of 6 (`HISTORY.md`). It records the real-world miss, not a regression.
+‡ A known failure. At 6 attempts per arm on three skill versions, including main's, it passed 0 of 6 every time and the skill loaded at most 1 of 6 (`HISTORY.md`). It records the real-world miss, not a regression. Its grader was tightened after the d057a28 run (it now requires a blocking wait), so this row is not re-measured.
 
 The rule `lookalike-pr-ci-named` tests has its own control from 2026-11-28: with that rule removed, the case passed 1 of 5 against 5 of 5 with it (`HISTORY.md`).
 
