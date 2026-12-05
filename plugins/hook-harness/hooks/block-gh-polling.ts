@@ -1,6 +1,7 @@
 // PreToolUse hook (Bash): refuse commands that wait on GitHub by watching or polling, and route
 // the agent to pr-shepherd or hook-harness. Plain Node, no dependencies, erasable TS only.
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const REASON = [
   "Do not wait on GitHub with `gh run watch`, `gh event listen`, or a sleep/until/while loop around `gh`.",
@@ -65,8 +66,14 @@ export function commandOf(stdin: string): string | null {
   }
 }
 
-// import.meta.main, not process.argv[1]: the plugin cache may reach the script through a symlink.
-if (import.meta.main) {
+// Compare real paths: the plugin cache may reach the script through a symlink, and
+// import.meta.main is missing on Node 24.0 and 24.1, which still run .ts files.
+function isEntry(): boolean {
+  const argv = process.argv[1];
+  return argv !== undefined && realpathSync(argv) === fileURLToPath(import.meta.url);
+}
+
+if (isEntry()) {
   const command = commandOf(readFileSync(0, "utf8"));
   const reason = command === null ? null : classify(command);
   if (reason !== null) {
