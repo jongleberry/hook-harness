@@ -24,6 +24,7 @@ describe("classify: denied", () => {
     "until gh run view 1 --json conclusion | grep success; do sleep 5; done",
     "while ! gh pr view 1 --json mergedAt -q .mergedAt | grep -q T; do :; done",
     "while true; do\n  gh run list\ndone",
+    "while read -r n; do echo $n; done < f; while ! gh run view 1 | grep -q done; do :; done",
     `bash -c "sleep 30; gh run view 1"`,
   ])("denies %j", (command) => {
     expect(classify(command)).toContain("pr-shepherd");
@@ -47,6 +48,7 @@ describe("classify: allowed", () => {
     "sleep 5",
     "until curl -s localhost:3000; do sleep 1; done",
     "while read -r n; do gh pr view $n; done < prs.txt",
+    "until curl -fsS localhost:3000/health; do :; done; gh run view 42",
     "echo gh run watch",
     "ls",
   ])("allows %j", (command) => {

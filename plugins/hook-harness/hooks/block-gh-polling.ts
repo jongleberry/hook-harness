@@ -20,7 +20,8 @@ const GH_WATCH = new RegExp(String.raw`${START}gh\s+${GH_FLAGS}run\s+${GH_FLAGS}
 const GH_LISTEN = new RegExp(String.raw`${START}gh\s+${GH_FLAGS}event\s+${GH_FLAGS}listen\b`);
 const GH = new RegExp(String.raw`${START}gh\s`);
 const SLEEP = new RegExp(String.raw`${START}sleep\s`);
-const LOOP = new RegExp(String.raw`${START}(?:until|while)\s`);
+const LOOP = new RegExp(String.raw`${START}(?:until|while)\s`, "g");
+const DONE = /\bdone\b/g;
 // `while read ...` walks items from input; it is not a wait.
 const READ_LOOP = new RegExp(String.raw`${START}while\s+(?:IFS=\S*\s+)?read\b`);
 
@@ -40,8 +41,18 @@ export function classify(command: string): string | null {
   if (GH_WATCH.test(code) || GH_LISTEN.test(code)) return REASON;
   if (!GH.test(code)) return null;
   if (SLEEP.test(code)) return REASON;
-  if (LOOP.test(code) && !READ_LOOP.test(code)) return REASON;
+  if (loops(code).some((loop) => GH.test(loop) && !READ_LOOP.test(loop))) return REASON;
   return null;
+}
+
+// Each `until`/`while` loop from its keyword to the next `done`, so a `gh` call counts only
+// inside the loop it belongs to. Nested loops are approximated by the first `done`.
+function loops(code: string): string[] {
+  return [...code.matchAll(LOOP)].map((match) => {
+    DONE.lastIndex = match.index + match[0].length;
+    const done = DONE.exec(code);
+    return code.slice(match.index, done ? done.index : code.length);
+  });
 }
 
 /** Parses the hook JSON; any malformed input yields null so the hook fails open. */
