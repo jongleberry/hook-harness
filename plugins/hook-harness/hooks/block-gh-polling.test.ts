@@ -1,12 +1,15 @@
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { classify, commandOf } from "./block-gh-polling.ts";
 
 const script = fileURLToPath(new URL("./block-gh-polling.ts", import.meta.url));
 
-function run(stdin: string) {
-  return spawnSync("node", [script], { input: stdin, encoding: "utf8" });
+function run(stdin: string, path = script) {
+  return spawnSync("node", [path], { input: stdin, encoding: "utf8" });
 }
 
 describe("classify: denied", () => {
@@ -109,6 +112,15 @@ describe("hook process", () => {
     const result = run(JSON.stringify({ tool_input: { command: "gh run view 1" } }));
 
     expect(result).toMatchObject({ status: 0, stdout: "", stderr: "" });
+  });
+
+  it("still denies when the script is reached through a symlink", () => {
+    const link = join(mkdtempSync(join(tmpdir(), "block-gh-polling-")), "hook.ts");
+    symlinkSync(script, link);
+
+    const result = run(JSON.stringify({ tool_input: { command: "gh run watch 1" } }), link);
+
+    expect(result.status).toBe(2);
   });
 
   it("fails open on malformed stdin", () => {
