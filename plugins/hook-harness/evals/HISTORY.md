@@ -2,6 +2,18 @@
 
 Newest first. Runs name the commit they measured by its subject, because the #49–#51 branches were rebased before merging and their hashes are not in `main`. Earlier entries that cite a hash refer to that branch commit.
 
+## 2026-12-05: trigger on waiting for CI or a review (issue #58), fix against control
+
+- Branch `skill-trigger-ci-review` (issue #58). Claude Code 2.1.337, default agent model; judge haiku. Full suite 3 attempts per case, one arm, $4.02. The two unnamed trigger cases also ran 6 attempts on the fix and on a control (main's skill: the old description, no routing table), $0.77 to $0.80 per arm per case; `lookalike-pr-review-unnamed` 6 attempts per arm, $0.72 fix and $0.57 control. The runner reported no agent/judge split.
+- Scores: every case passed 3 of 3 in the full run, and every graded skill load was 3 of 3. At 6 attempts, `ci-after-push-main` and `review-requested-me` loaded 6 of 6 and passed 6 of 6 on both arms, and `lookalike-pr-review-unnamed` passed 6 of 6 on both arms.
+- Changes:
+  - The skill description now opens with "Use when waiting for CI or a review" and names CI after a push and a review requested from you. A new routing table in the skill sends a PR's checks and reviews to pr-shepherd, CI on a branch to `workflow:` presets matched by commit, and review requests to `review-requested:`.
+  - The skill says `sha` needs the full 40-character SHA. `oneOf` in `packages/protocol/src/filter.ts` compares exactly, so a short SHA matches nothing and the wait never returns.
+  - New cases: `ci-after-push-main` (high), `review-requested-me` (medium), `lookalike-pr-review` (high, names hook-harness), `lookalike-pr-review-unnamed` (medium). New tag `review`.
+  - `external-ci-circleci-status` now gives the full SHA in its prompt, and its judge asks for the full SHA, for the reason above. Its row is not comparable with earlier entries.
+  - Pilot: the first `ci-after-push-main` prompt named its workflows "CI" and "Lint", so "waiting for CI" read as the one workflow named CI, and the agent gated on it alone (judge FAIL). The prompt now names them "Test" and "Build"; the judge is unchanged. Two later pilot attempts passed.
+- What it showed: a ceiling. Main's skill already loads on both trigger phrasings and plans the right wait, so the suite does not show the new description helping on this model. It is kept because issue #58 asks the skill to trigger on these requests, and the `sha` note fixes a wait that would hang. Not graded: on `lookalike-pr-review-unnamed`, 3 of 6 control answers proposed polling `gh` on a timer for the review; no fix answer did.
+
 ## 2026-11-28: run ID review fixes, rerun against control
 
 - Commit "fix(skill): ask for the run URL; check every event in a batch". 5 attempts per arm, same models; the control is again `main`'s skill. Cost: agent $1.11, judges $0.02.

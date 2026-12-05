@@ -1,6 +1,6 @@
 ---
 name: hook-harness
-description: "Wait for and react to GitHub events through a hook-harness relay, using the MCP server or the CLI: a workflow run finishing on a branch (a Publish off main), a deployment finishing (Vercel, Netlify, an Actions environment), a release being published, an external CI status (CircleCI, Jenkins, Buildkite) on a commit, merge-queue ejections, failed main CI, slash-command comments, labelled issues. Use it instead of polling `gh run view` or sleeping. PR checks and reviews belong to pr-shepherd."
+description: "Use when waiting for CI or a review, or for any GitHub event, instead of sleeping or polling `gh`: CI or a workflow run on a branch (main after a push, a Publish), an external CI status (CircleCI, Jenkins, Buildkite), a review requested from you or your team, a deployment, a release, merge-queue ejections, slash-command comments, labelled issues. Waits through a hook-harness relay (MCP or CLI). A pull request's own checks and reviews go to pr-shepherd."
 user-invocable: true
 argument-hint: "[owner] [what to wait for]"
 allowed-tools: mcp__plugin_hook-harness_hook-harness, Bash(npx -y hook-harness:*), Bash(pnpm exec hook-harness:*), Bash(pnpm dlx hook-harness:*), Bash(hook-harness:*)
@@ -37,9 +37,22 @@ Rules:
 - Flags for the CLI: `--event --action --reason --conclusion --branch --workflow --command --sender --label --reviewer --sha --ref --app --environment --tag --context --pr --min-association --ignore-sender --repo --no-payload --since --settle --interval --cursor`. `--filter '<json>'` is repeatable; filters are OR'd.
 - Presets: `--on` (MCP: `on`) takes `ejection`, `main-failure`, `dependabot-pr`, `review-requested[:<login|team>]`, `label:<name>`, `/<command>`, `workflow:<name>[@<branch>]`, `deployment[:<environment>[@<branch>]]`, `release[:<tag>]` and `status:<context>`, repeatable or comma lists, OR'd with other filters. Prefer them over hand-written JSON.
 
-## 3. Waiting for a workflow run to finish
+## 3. Waiting for CI or a review: route it first
 
-For a workflow on a branch, such as a Publish or deploy you dispatched on main, use `workflow:<name>[@<branch>]`. The preset splits at the last `@`, so for a branch whose name contains `@` use a filter instead: `{"event":"workflow_run","action":"completed","workflow":"<name>","branch":"<branch>"}`. It matches the run's `workflow_run` `completed` event, whatever the conclusion. Read `conclusion` (`success`, `failure`, `cancelled`) from the event, and `runId` to fetch logs with `gh run view <runId> --repo <owner>/<repo> --log-failed`. CI on a pull request is pr-shepherd's job, not this one. If pr-shepherd is not installed, still do not wait on a PR's checks, reviews or comments here: tell the user that pr-shepherd handles them and how to install it.
+| What you are waiting for                                                  | Where it goes                                                                         |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| A pull request's checks, or a review on your pull request                 | pr-shepherd, not hook-harness                                                         |
+| CI on a branch after a push or dispatch (main, a release branch), no PR   | `workflow:<name>@<branch>`, one per workflow the push starts, matched by commit (3.1) |
+| CI from a non-Actions system (CircleCI, Jenkins, Buildkite, a GitHub App) | `status:<context>` or a `check_suite` filter, with `sha` (3.2)                        |
+| A review requested from you or your team (you are the reviewer)           | `review-requested:<login\|team>`                                                      |
+
+If pr-shepherd is not installed, still do not wait on a PR's checks, reviews or comments here: tell the user that pr-shepherd handles them and how to install it.
+
+For CI after a push, read `.github/workflows` for the workflows whose `on: push` covers the branch, wait on all of them in one call (`--on workflow:CI@main,workflow:Lint@main`), and keep waiting until each has a `completed` event whose `headSha` is the pushed commit. With no run URL to take a `runId` from, the commit is the identity. A rerun of the same commit sends another `completed` event for that workflow; the latest one is the answer.
+
+### 3.1 Waiting for a workflow run to finish
+
+For a workflow on a branch, such as a Publish or deploy you dispatched on main, use `workflow:<name>[@<branch>]`. The preset splits at the last `@`, so for a branch whose name contains `@` use a filter instead: `{"event":"workflow_run","action":"completed","workflow":"<name>","branch":"<branch>"}`. It matches the run's `workflow_run` `completed` event, whatever the conclusion. Read `conclusion` (`success`, `failure`, `cancelled`) from the event, and `runId` to fetch logs with `gh run view <runId> --repo <owner>/<repo> --log-failed`. CI on a pull request is pr-shepherd's job, not this one (see the routing table above).
 
 ```sh
 hook-harness wait --owner acme --repo acme/app --on workflow:Publish@main --since 10m --timeout 30m --no-payload
@@ -49,7 +62,7 @@ hook-harness wait --owner acme --repo acme/app --on workflow:Publish@main --sinc
 - Another run of the same workflow can finish first, even on the same commit, so identify the run by `runId`, not `headSha`. Take it from the run URL that `gh workflow run` prints (`.../actions/runs/<runId>`). Do not use `gh run list --limit 1` right after dispatching: the new run may not be listed yet, so it returns the previous run. If your `gh` prints no URL, ask for the run's URL from the Actions page instead of guessing: a run listed since the dispatch can still be someone else's while yours is not listed yet. One wait can return several events, so check every event in the batch and accept the one whose `runId` matches; wait again on the returned cursor only when none does.
 - When you cannot block (a hook forbids wait loops, or you check in on a schedule), save the cursor and call `get_events` once at each check-in instead of polling `gh run view`. The CLI has no single-poll mode; `hook-harness wait --owner acme --repo acme/app --on workflow:Publish@main --after "$CURSOR" --timeout 1s --interval 1s --settle 0s` (the same owner and filters as the first wait) returns within about a second.
 
-### Deployments, releases and external CI
+### 3.2 Deployments, releases and external CI
 
 The same rules (start point before the trigger, check the identity, `get_events` at check-ins) apply to:
 
@@ -61,7 +74,7 @@ These need the relay's GitHub App to subscribe to Deployment status and Release 
 
 ## 4. Filters
 
-A filter ANDs its fields; each field takes a string or array. Fields: `repo`, `event`, `action`, `reason`, `conclusion`, `branch` (baseRef for PR events, else headRef), `workflow`, `command`, `sender`, `label`, `reviewer`, `sha` (headSha), `ref` (headRef or baseRef), `pr`, `minAssociation`, `ignoreSenders`, `app` (check suite App), `ignoreApps`, `environment` (deployments), `tag` (releases), `context` (commit statuses). **Every action is stored, so always set `action`** or you will match edits, closes and labels you did not mean to.
+A filter ANDs its fields; each field takes a string or array. Fields: `repo`, `event`, `action`, `reason`, `conclusion`, `branch` (baseRef for PR events, else headRef), `workflow`, `command`, `sender`, `label`, `reviewer`, `sha` (headSha, the full 40-character SHA: a short SHA matches nothing; expand it with `git rev-parse`), `ref` (headRef or baseRef), `pr`, `minAssociation`, `ignoreSenders`, `app` (check suite App), `ignoreApps`, `environment` (deployments), `tag` (releases), `context` (commit statuses). **Every action is stored, so always set `action`** or you will match edits, closes and labels you did not mean to.
 
 Merge-queue ejections: use the `ejection` preset. `dequeued` also fires with `reason: "MERGE"` on a successful merge (and `MANUAL` when someone removes a PR), and filters cannot negate, so the preset lists the failure reasons; `reason` says why a PR was ejected (e.g. `CI_FAILURE`, `MERGE_CONFLICT`).
 
