@@ -14,10 +14,10 @@ const REASON = [
 
 // A command word: at the start, or after a separator, optionally behind env assignments or a wrapper.
 const START = String.raw`(?:^|[;&|(\n\`]|\$\(|\s-c\s+["'])\s*(?:(?:until|while|if|then|do|else|elif|!)\s+)*(?:\w+=\S*\s+)*(?:(?:timeout\s+\S+|time|nohup|exec|command)\s+)*`;
-// Global gh flags that take a value (`-R owner/repo`) or stand alone.
+// Inherited gh flags can appear before or between subcommands.
 const GH_FLAGS = String.raw`(?:(?:-R|--repo)\s+\S+\s+|-\S+\s+)*`;
-const GH_WATCH = new RegExp(String.raw`${START}gh\s+${GH_FLAGS}run\s+watch\b`);
-const GH_LISTEN = new RegExp(String.raw`${START}gh\s+${GH_FLAGS}event\s+listen\b`);
+const GH_WATCH = new RegExp(String.raw`${START}gh\s+${GH_FLAGS}run\s+${GH_FLAGS}watch\b`);
+const GH_LISTEN = new RegExp(String.raw`${START}gh\s+${GH_FLAGS}event\s+${GH_FLAGS}listen\b`);
 const GH = new RegExp(String.raw`${START}gh\s`);
 const SLEEP = new RegExp(String.raw`${START}sleep\s`);
 const LOOP = new RegExp(String.raw`${START}(?:until|while)\s`);

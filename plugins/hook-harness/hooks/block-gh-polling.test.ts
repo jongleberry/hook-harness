@@ -13,6 +13,8 @@ describe("classify: denied", () => {
     "gh run watch 123",
     "gh run watch --exit-status 123 && echo done",
     "gh -R owner/repo run watch 1",
+    "gh run --repo owner/repo watch 1",
+    "gh event --repo owner/repo listen",
     "cd repo && gh run watch",
     "timeout 600 gh run watch 5",
     "gh event listen",
@@ -28,7 +30,7 @@ describe("classify: denied", () => {
   });
 
   it("routes non-PR waits to hook-harness", () => {
-    expect(classify("gh run watch 1")).toContain("hook-harness wait --on workflow:");
+    expect(classify("gh run watch 1")).toContain("hook-harness wait --owner <owner> --on workflow:");
   });
 });
 
