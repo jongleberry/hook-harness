@@ -1,8 +1,9 @@
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { classify, commandOf } from "./block-gh-polling.ts";
 
-const script = new URL("./block-gh-polling.ts", import.meta.url).pathname;
+const script = fileURLToPath(new URL("./block-gh-polling.ts", import.meta.url));
 
 function run(stdin: string) {
   return spawnSync("node", [script], { input: stdin, encoding: "utf8" });
@@ -24,6 +25,9 @@ describe("classify: denied", () => {
     "until gh run view 1 --json conclusion | grep success; do sleep 5; done",
     "while ! gh pr view 1 --json mergedAt -q .mergedAt | grep -q T; do :; done",
     "while true; do\n  gh run list\ndone",
+    'while true; do echo "is the run done"; s=$(gh run view 42 --json status); done',
+    "{ gh run watch 123; }",
+    "cat <<EOF > notes.txt; gh run watch 1\nbody\nEOF",
     "while read -r n; do echo $n; done < f; while ! gh run view 1 | grep -q done; do :; done",
     `bash -c "sleep 30; gh run view 1"`,
   ])("denies %j", (command) => {
@@ -31,7 +35,9 @@ describe("classify: denied", () => {
   });
 
   it("routes non-PR waits to hook-harness", () => {
-    expect(classify("gh run watch 1")).toContain("hook-harness wait --owner <owner> --on workflow:");
+    expect(classify("gh run watch 1")).toContain(
+      "hook-harness wait --owner <owner> --on workflow:",
+    );
   });
 });
 

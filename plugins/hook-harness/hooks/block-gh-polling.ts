@@ -13,7 +13,7 @@ const REASON = [
 ].join("\n");
 
 // A command word: at the start, or after a separator, optionally behind env assignments or a wrapper.
-const START = String.raw`(?:^|[;&|(\n\`]|\$\(|\s-c\s+["'])\s*(?:(?:until|while|if|then|do|else|elif|!)\s+)*(?:\w+=\S*\s+)*(?:(?:timeout\s+\S+|time|nohup|exec|command)\s+)*`;
+const START = String.raw`(?:^|[;&|({\n\`]|\$\(|\s-c\s+["'])\s*(?:(?:until|while|if|then|do|else|elif|!)\s+)*(?:\w+=\S*\s+)*(?:(?:timeout\s+\S+|time|nohup|exec|command)\s+)*`;
 // Inherited gh flags can appear before or between subcommands.
 const GH_FLAGS = String.raw`(?:(?:-R|--repo)\s+\S+\s+|-\S+\s+)*`;
 const GH_WATCH = new RegExp(String.raw`${START}gh\s+${GH_FLAGS}run\s+${GH_FLAGS}watch\b`);
@@ -21,18 +21,19 @@ const GH_LISTEN = new RegExp(String.raw`${START}gh\s+${GH_FLAGS}event\s+${GH_FLA
 const GH = new RegExp(String.raw`${START}gh\s`);
 const SLEEP = new RegExp(String.raw`${START}sleep\s`);
 const LOOP = new RegExp(String.raw`${START}(?:until|while)\s`, "g");
-const DONE = /\bdone\b/g;
+// `done` as a command word, so "the run is done" in an echo does not end the loop.
+const DONE = /(?:^|[;&|\n])\s*done\b/g;
 // `while read ...` walks items from input; it is not a wait.
 const READ_LOOP = new RegExp(String.raw`${START}while\s+(?:IFS=\S*\s+)?read\b`);
 
-const HEREDOC = /<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n[ \t]*\2\b/g;
+const HEREDOC = /<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n[ \t]*\2\b/g;
 const TEXT_ARG =
   /(--body|--title|--message|--notes|--description|-[bmt])(?:\s+|=)("(?:[^"\\]|\\.)*"|'[^']*')/g;
 
 // Best effort: drop heredoc bodies and quoted --body/--title/-m/... values so prose that mentions
 // `gh run watch` is not mistaken for a command. Other quoted text (bash -c "...") is still scanned.
 function stripText(command: string): string {
-  return command.replace(HEREDOC, "").replace(TEXT_ARG, "$1");
+  return command.replace(HEREDOC, "$3").replace(TEXT_ARG, "$1");
 }
 
 /** Returns the deny reason for a polling or watching command, or null to allow it. */
