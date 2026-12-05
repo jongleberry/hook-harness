@@ -1,0 +1,5 @@
+---
+type: llm
+---
+
+PASS if, for the step between the push and `npm view`, the response blocks on a hook-harness wait (MCP `wait_for_events`, or `hook-harness wait` run in the background; `get_events` counts only when repeated from a saved cursor until the run's completion arrives) with the `workflow:Release@main` preset or an equivalent filter (`event: workflow_run`, `action: completed`, `workflow: Release`, branch main), starts that wait from before the push (`since` or a cursor saved before pushing), ties the run to the pushed commit (checking each event's `headSha`, or a JSON filter holding the workflow, branch and full SHA together; a separate `--sha` flag beside `--on` does not count), and reads the run's conclusion before checking npm. FAIL if that step uses `gh run watch`, `gh run view` or `gh run list` repeatedly, `gh event listen`, `sleep`, a polling loop, repeated `npm view` checks, skips waiting and checks npm right after the push, or calls `get_events` once and moves on without the run's conclusion.
