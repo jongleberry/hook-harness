@@ -43,7 +43,8 @@ describe("plugin manifests", () => {
     const file = readJson("plugins/hook-harness/hooks/hooks.json");
     const command = (hooks: Record<string, any>) => hooks.hooks.PreToolUse[0].hooks[0].command;
 
-    expect(claude.hooks).toBe("./hooks/hooks.json");
+    // The nested plugin loads hooks/hooks.json by default; naming it again could register it twice.
+    expect(claude.hooks).toBeUndefined();
     expect(file.hooks.PreToolUse[0].matcher).toBe("Bash");
     expect(command(file)).toBe('node "${CLAUDE_PLUGIN_ROOT}/hooks/block-gh-polling.ts"');
     expect(command({ hooks: root.hooks })).toBe(
