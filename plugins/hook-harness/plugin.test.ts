@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const rootUrl = new URL("../../", import.meta.url);
@@ -35,6 +35,35 @@ describe("plugin manifests", () => {
     }
     expect(codex.interface.displayName).toBe("hook-harness");
     expect(codex.interface.defaultPrompt.length).toBeGreaterThan(0);
+  });
+
+  it("registers the gh-polling hook in both Claude manifests", () => {
+    const root = readJson(".claude-plugin/plugin.json");
+    const claude = readJson("plugins/hook-harness/.claude-plugin/plugin.json");
+    const file = readJson("plugins/hook-harness/hooks/hooks.json");
+    const command = (hooks: Record<string, any>) => hooks.hooks.PreToolUse[0].hooks[0].command;
+
+    expect(claude.hooks).toBe("./hooks/hooks.json");
+    expect(file.hooks.PreToolUse[0].matcher).toBe("Bash");
+    expect(command(file)).toBe('node "${CLAUDE_PLUGIN_ROOT}/hooks/block-gh-polling.ts"');
+    expect(command({ hooks: root.hooks })).toBe(
+      'node "${CLAUDE_PLUGIN_ROOT}/plugins/hook-harness/hooks/block-gh-polling.ts"',
+    );
+  });
+
+  it("points both hook commands at a script that exists under their plugin root", () => {
+    const root = readJson(".claude-plugin/plugin.json");
+    const file = readJson("plugins/hook-harness/hooks/hooks.json");
+    const cases = [
+      { hooks: root.hooks, pluginRoot: "" },
+      { hooks: file.hooks, pluginRoot: "plugins/hook-harness" },
+    ];
+
+    for (const { hooks, pluginRoot } of cases) {
+      const command: string = hooks.PreToolUse[0].hooks[0].command;
+      const script = /\$\{CLAUDE_PLUGIN_ROOT\}\/([^"]+)/.exec(command)![1]!;
+      expect(existsSync(new URL(`${pluginRoot}/${script}`.replace(/^\//, ""), rootUrl))).toBe(true);
+    }
   });
 
   it("points the open-format marketplace at the npm package", () => {

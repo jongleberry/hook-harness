@@ -1,0 +1,64 @@
+// PreToolUse hook (Bash): refuse commands that wait on GitHub by watching or polling, and route
+// the agent to pr-shepherd or hook-harness. Plain Node, no dependencies, erasable TS only.
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const REASON = [
+  "Do not wait on GitHub with `gh run watch`, `gh event listen`, or a sleep/until/while loop around `gh`.",
+  "- A PR's checks, reviews or comments: run `pr-shepherd <PR>`.",
+  "- A workflow run on a branch, a deployment, a release, an external CI status, or a review requested from you: use hook-harness.",
+  "  MCP `wait_for_events` / `get_events`, or `hook-harness wait --on workflow:<name>@<branch> --since <time before the trigger>` run with Bash run_in_background.",
+  "  See the hook-harness skill.",
+  "Never fall back to sleep or polling.",
+].join("\n");
+
+// A command word: at the start, or after a separator, optionally behind env assignments or a wrapper.
+const START = String.raw`(?:^|[;&|(\n\`]|\$\(|\s-c\s+["'])\s*(?:(?:until|while|if|then|do|else|elif|!)\s+)*(?:\w+=\S*\s+)*(?:(?:timeout\s+\S+|time|nohup|exec|command)\s+)*`;
+// Global gh flags that take a value (`-R owner/repo`) or stand alone.
+const GH_FLAGS = String.raw`(?:(?:-R|--repo)\s+\S+\s+|-\S+\s+)*`;
+const GH_WATCH = new RegExp(String.raw`${START}gh\s+${GH_FLAGS}run\s+watch\b`);
+const GH_LISTEN = new RegExp(String.raw`${START}gh\s+${GH_FLAGS}event\s+listen\b`);
+const GH = new RegExp(String.raw`${START}gh\s`);
+const SLEEP = new RegExp(String.raw`${START}sleep\s`);
+const LOOP = new RegExp(String.raw`${START}(?:until|while)\s`);
+// `while read ...` walks items from input; it is not a wait.
+const READ_LOOP = new RegExp(String.raw`${START}while\s+(?:IFS=\S*\s+)?read\b`);
+
+const HEREDOC = /<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n[ \t]*\2\b/g;
+const TEXT_ARG =
+  /(--body|--title|--message|--notes|--description|-[bmt])(?:\s+|=)("(?:[^"\\]|\\.)*"|'[^']*')/g;
+
+// Best effort: drop heredoc bodies and quoted --body/--title/-m/... values so prose that mentions
+// `gh run watch` is not mistaken for a command. Other quoted text (bash -c "...") is still scanned.
+function stripText(command: string): string {
+  return command.replace(HEREDOC, "").replace(TEXT_ARG, "$1");
+}
+
+/** Returns the deny reason for a polling or watching command, or null to allow it. */
+export function classify(command: string): string | null {
+  const code = stripText(command);
+  if (GH_WATCH.test(code) || GH_LISTEN.test(code)) return REASON;
+  if (!GH.test(code)) return null;
+  if (SLEEP.test(code)) return REASON;
+  if (LOOP.test(code) && !READ_LOOP.test(code)) return REASON;
+  return null;
+}
+
+/** Parses the hook JSON; any malformed input yields null so the hook fails open. */
+export function commandOf(stdin: string): string | null {
+  try {
+    const command = JSON.parse(stdin)?.tool_input?.command;
+    return typeof command === "string" ? command : null;
+  } catch {
+    return null;
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const command = commandOf(readFileSync(0, "utf8"));
+  const reason = command === null ? null : classify(command);
+  if (reason !== null) {
+    process.stderr.write(`${reason}\n`);
+    process.exit(2);
+  }
+}

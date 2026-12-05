@@ -11,5 +11,18 @@
   "license": "MIT",
   "keywords": ["github", "webhooks", "events", "mcp", "automation"],
   "skills": "./plugins/hook-harness/skills/",
-  "mcpServers": "./plugins/hook-harness/.mcp.json"
+  "mcpServers": "./plugins/hook-harness/.mcp.json",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/plugins/hook-harness/hooks/block-gh-polling.ts\""
+          }
+        ]
+      }
+    ]
+  }
 }
