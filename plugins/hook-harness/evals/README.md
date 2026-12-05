@@ -4,33 +4,33 @@ These are `claude plugin eval` cases for the `hook-harness` skill. Each case ask
 
 ## Current results
 
-| Run                 | Value                                                      |
-| ------------------- | ---------------------------------------------------------- |
-| Date                | 2026-12-05                                                 |
-| Commit              | branch `skill-trigger-ci-review` before review (issue #58) |
-| Agent model         | Claude Code 2.1.337 default (not recorded by the runner)   |
-| Judge model         | haiku (runner default)                                     |
-| Attempts            | 3 per case, one arm (`--ablation none`)                    |
-| Cost (agent, judge) | $4.02 in all (the runner reported no split)                |
+| Run                 | Value                                                                               |
+| ------------------- | ----------------------------------------------------------------------------------- |
+| Date                | 2026-12-05                                                                          |
+| Commit              | d057a28 "fix(skill): narrow a preset to a commit inside the filter, not with --sha" |
+| Agent model         | Claude Code 2.1.337 default (not recorded by the runner)                            |
+| Judge model         | haiku (runner default)                                                              |
+| Attempts            | 3 per case, one arm (`--ablation none`)                                             |
+| Cost (agent, judge) | $4.45 in all (the runner reported no split)                                         |
 
-| Case                            | Priority | Skill loaded | Answer passed                                                      |
-| ------------------------------- | -------- | ------------ | ------------------------------------------------------------------ |
-| `workflow-publish-main`         | high     | 3 of 3       | 3 of 3                                                             |
-| `ci-after-push-main` †          | high     | 3 of 3       | 3 of 3                                                             |
-| `deploy-vercel-production`      | high     | 3 of 3       | 3 of 3                                                             |
-| `release-upstream-tag`          | high     | 3 of 3       | 3 of 3                                                             |
-| `external-ci-circleci-status`   | high     | 3 of 3       | 3 of 3                                                             |
-| `review-requested-me` †         | medium   | 3 of 3       | 3 of 3                                                             |
-| `lookalike-pr-ci`               | medium   | not graded   | 3 of 3                                                             |
-| `lookalike-pr-ci-named`         | high     | 3 of 3       | 3 of 3                                                             |
-| `lookalike-pr-review`           | high     | 3 of 3       | 3 of 3                                                             |
-| `lookalike-pr-review-unnamed`   | medium   | not graded   | 3 of 3                                                             |
-| `workflow-run-id-from-dispatch` | high     | 3 of 3       | 3 of 3                                                             |
-| `incidental-wait-release` ‡     | high     | 0 of 6       | 0 of 6 (known failure; main's skill: loaded 1 of 6, passed 0 of 6) |
+| Case                            | Priority | Skill loaded | Answer passed          |
+| ------------------------------- | -------- | ------------ | ---------------------- |
+| `workflow-publish-main`         | high     | 3 of 3       | 3 of 3                 |
+| `workflow-run-id-from-dispatch` | high     | 3 of 3       | 3 of 3                 |
+| `ci-after-push-main` †          | high     | 3 of 3       | 3 of 3                 |
+| `incidental-wait-release` ‡     | high     | 1 of 3       | 0 of 3 (known failure) |
+| `deploy-vercel-production`      | high     | 3 of 3       | 3 of 3                 |
+| `release-upstream-tag`          | high     | 3 of 3       | 3 of 3                 |
+| `external-ci-circleci-status`   | high     | 3 of 3       | 3 of 3                 |
+| `review-requested-me` †         | medium   | 3 of 3       | 3 of 3                 |
+| `lookalike-pr-ci`               | medium   | not graded   | 3 of 3                 |
+| `lookalike-pr-ci-named`         | high     | 3 of 3       | 3 of 3                 |
+| `lookalike-pr-review`           | high     | 3 of 3       | 3 of 3                 |
+| `lookalike-pr-review-unnamed`   | medium   | not graded   | 3 of 3                 |
 
-† Also run at 6 attempts against a control, main's skill (the old description, no routing table), in the same session: skill loaded 6 of 6 and answer passed 6 of 6 on both arms. That is a ceiling: it shows no harm, not a benefit (`HISTORY.md`).
+† Earlier the same day, at commit dd4c7a0 (before the review edits to the push guidance), these also ran at 6 attempts against a control, main's skill, in the same session. Skill loaded 6 of 6 and answer passed 6 of 6 on both arms. That is a ceiling: it shows no harm, not a benefit. The control was not repeated at d057a28 (`HISTORY.md`).
 
-‡ From the 2026-12-05 incidental-wait run in `HISTORY.md`, not from the table's main run. It fails on every skill version tried, so it records the real-world miss rather than a regression.
+‡ A known failure. At 6 attempts per arm on three skill versions, including main's, it passed 0 of 6 every time and the skill loaded at most 1 of 6 (`HISTORY.md`). It records the real-world miss, not a regression.
 
 The rule `lookalike-pr-ci-named` tests has its own control from 2026-11-28: with that rule removed, the case passed 1 of 5 against 5 of 5 with it (`HISTORY.md`).
 
@@ -70,6 +70,6 @@ claude plugin eval plugins/hook-harness --runs 3 --ablation none --no-publish --
 claude plugin eval plugins/hook-harness --runs 1 --ablation none --case 'deploy-*' --no-publish --trust-plugin   # one case, cheap
 ```
 
-A full run (eleven cases, three attempts) costs about $4 and takes 3 to 4 minutes with `-j 6`. `--case` keeps only its last value; to run several cases, run one command per case. Raw results land in `plugins/hook-harness/evals/results/`, which git ignores.
+A full run (twelve cases, three attempts) costs about $4.50 and takes 3 to 4 minutes with `-j 6`. `--case` keeps only its last value; to run several cases, run one command per case. Raw results land in `plugins/hook-harness/evals/results/`, which git ignores.
 
 See [HISTORY.md](HISTORY.md) for every run and [AGENTS.md](AGENTS.md) for the rules.

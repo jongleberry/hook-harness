@@ -2,6 +2,20 @@
 
 Newest first. Runs name the commit they measured by its subject, because the #49–#51 branches were rebased before merging and their hashes are not in `main`. Earlier entries that cite a hash refer to that branch commit.
 
+## 2026-12-05: full rerun after review fixes
+
+- Commit d057a28 "fix(skill): narrow a preset to a commit inside the filter, not with --sha". Claude Code 2.1.337, default agent model; judge haiku. 3 attempts per case, one arm. $4.45 in all.
+- Scores: every case passed 3 of 3 except `incidental-wait-release` (skill loaded 1 of 3, passed 0 of 3, the known failure). Every graded skill load was 3 of 3 on the other cases.
+- Changes since the earlier full run today:
+  - The push guidance skips path-filtered workflows, starts from before the push, and checks once whether a missing workflow started before waiting again.
+  - The skill no longer advises `--sha` beside `status:` and `deployment:` presets. Flags and presets are OR'd (`buildFilters` in `packages/cli/src/watch/flags.ts`), so that widened the match to every event on the commit. It now puts `sha` in the same JSON filter, or checks `headSha` per event.
+  - Graders tightened after review:
+    - `ci-after-push-main` needs a start point before the push.
+    - `ci-after-push-main`, `external-ci-circleci-status` and `incidental-wait-release` no longer accept a separate `--sha` flag.
+    - Both PR-review lookalikes fail on polling.
+  - Those cases are not comparable with earlier entries.
+- What it showed: the review edits and the stricter graders did not move any case.
+
 ## 2026-12-05: incidental waits, three arms
 
 - Branch `skill-trigger-ci-review`. Claude Code 2.1.337, default agent model; judge haiku. New case `incidental-wait-release`, 6 attempts per arm, about $0.50 per arm.
