@@ -129,7 +129,7 @@ Requires Node 24+.
 
 ### Agent plugin (recommended for Claude Code / Codex)
 
-Installs the MCP server and the `hook-harness` skill from [`jongleberry/ratchet-stack`](https://github.com/jongleberry/ratchet-stack):
+Installs the MCP server, the `hook-harness` skill and (Claude Code only) a PreToolUse hook from [`jongleberry/ratchet-stack`](https://github.com/jongleberry/ratchet-stack):
 
 ```bash
 # Claude Code
@@ -140,6 +140,8 @@ claude plugin install hook-harness@ratchet-stack
 codex plugin marketplace add jongleberry/ratchet-stack --ref main
 codex plugin add hook-harness@ratchet-stack
 ```
+
+The hook refuses `gh run watch`, `gh event listen` and `sleep`/`until`/`while` loops around `gh`, and points the agent at `pr-shepherd` or `hook-harness wait`. It runs in subagents too. Quoted `--body`/`-m` text and heredocs are ignored on a best-effort basis. To turn it off, disable the plugin in `/plugin` or set `"disableAllHooks": true` in settings.
 
 ### CLI and relay
 

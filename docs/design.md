@@ -162,7 +162,7 @@ Deployment state lives in `~/.config/hook-harness/deployments/<stack>.json`.
 - `serve`: a local SSE daemon. One poller fans out to many local clients, with per-client filters and `Last-Event-ID` replay.
 - `mcp`: a stdio MCP server with `wait_for_events`, `get_events` and `filter_help` tools. Stateless by default (caller passes `cursor` back as `after`); optional `cursor_name` opts in to the local cursor file. Long waits send MCP progress notifications when the client provides a progress token; keep `timeout_seconds` under client tool-call caps (e.g. `MCP_TOOL_TIMEOUT`). Local checkout dev: `node /path/to/packages/cli/src/bin.ts mcp`.
 
-**Plugin:** Claude Code and Codex plugins bundle the MCP server and a skill on consuming events.
+**Plugin:** Claude Code and Codex plugins bundle the MCP server and a skill on consuming events. The Claude Code plugin also ships a PreToolUse hook (`plugins/hook-harness/hooks/block-gh-polling.ts`) that refuses `gh run watch`, `gh event listen` and sleep/loop polling around `gh`, routing the agent to pr-shepherd or hook-harness.
 
 ## Consumers
 
