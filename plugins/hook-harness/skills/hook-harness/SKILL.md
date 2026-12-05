@@ -48,7 +48,7 @@ Rules:
 
 If pr-shepherd is not installed, still do not wait on a PR's checks, reviews or comments here: tell the user that pr-shepherd handles them and how to install it.
 
-For CI after a push, read `.github/workflows` for the workflows whose `on: push` covers the branch, wait on all of them in one call (`--on workflow:CI@main,workflow:Lint@main`), and keep waiting until each has a `completed` event whose `headSha` is the pushed commit. With no run URL to take a `runId` from, the commit is the identity. A rerun of the same commit sends another `completed` event for that workflow; the latest one is the answer.
+For CI after a push, read `.github/workflows` for the workflows whose `on: push` covers the branch and whose `paths`/`paths-ignore` filters match the pushed files (a workflow that does not run sends no event, so waiting on it never ends). Wait on all of them in one call, starting from before the push (`--since`, or a cursor saved earlier) so a run that finished quickly is not missed: `--on workflow:CI@main,workflow:Lint@main --since 15m`. Keep waiting until each has a `completed` event whose `headSha` is the pushed commit. With no run URL to take a `runId` from, the commit is the identity. A rerun of the same commit sends another `completed` event for that workflow; the latest one is the answer.
 
 ### 3.1 Waiting for a workflow run to finish
 

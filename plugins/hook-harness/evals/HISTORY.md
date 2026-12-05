@@ -12,6 +12,7 @@ Newest first. Runs name the commit they measured by its subject, because the #49
   - New cases: `ci-after-push-main` (high), `review-requested-me` (medium), `lookalike-pr-review` (high, names hook-harness), `lookalike-pr-review-unnamed` (medium). New tag `review`.
   - `external-ci-circleci-status` now gives the full SHA in its prompt, and its judge asks for the full SHA, for the reason above. Its row is not comparable with earlier entries.
   - Pilot: the first `ci-after-push-main` prompt named its workflows "CI" and "Lint", so "waiting for CI" read as the one workflow named CI, and the agent gated on it alone (judge FAIL). The prompt now names them "Test" and "Build"; the judge is unchanged. Two later pilot attempts passed.
+  - After review: the push paragraph now skips workflows whose `paths` filters exclude the pushed files (they send no event) and starts the wait from before the push (`--since`). Not re-measured.
 - What it showed: a ceiling. Main's skill already loads on both trigger phrasings and plans the right wait, so the suite does not show the new description helping on this model. It is kept because issue #58 asks the skill to trigger on these requests, and the `sha` note fixes a wait that would hang. Not graded: on `lookalike-pr-review-unnamed`, 3 of 6 control answers proposed polling `gh` on a timer for the review; no fix answer did.
 
 ## 2026-11-28: run ID review fixes, rerun against control
