@@ -2,6 +2,19 @@
 
 Newest first. Runs name the commit they measured by its subject, because the #49–#51 branches were rebased before merging and their hashes are not in `main`. Earlier entries that cite a hash refer to that branch commit.
 
+## 2026-12-05: incidental waits, three arms
+
+- Branch `skill-trigger-ci-review`. Claude Code 2.1.337, default agent model; judge haiku. New case `incidental-wait-release`, 6 attempts per arm, about $0.50 per arm.
+- Arms:
+  - fix: the description reworded to "instead of `gh run watch`, `sleep` loops, repeated `gh run view`, or `gh event listen`"
+  - prev: the branch's description before that rewording
+  - main: main's skill
+- Scores: skill loaded fix 0 of 6, prev 0 of 6, main 1 of 6. Answer passed 0 of 6 on every arm. Every failing answer waited with `gh run watch` or a `gh run view`/`gh run list` loop with `sleep`. The one main attempt that loaded the skill still mixed `gh run view` in.
+- Changes:
+  - Added `incidental-wait-release` (high). In it, the wait comes up in the middle of a multi-step task and the prompt never asks how to wait. It came from mining about 22,800 session transcripts from 2026-11-01 on: about 180 `gh run watch` calls and about 260 `sleep` loops around `gh`, against one session that loaded the skill (only after the user asked).
+  - The rewording was reverted. It showed no effect, and the skill-authoring rule is to change a description only on evidence.
+- What it showed: the description does not load the skill for an incidental wait, whatever it says. That matches the transcripts. The fix being tried is a plugin PreToolUse hook that refuses `gh run watch`, `gh event listen` and `sleep` loops around `gh`. This suite cannot measure it (agents here have no Bash). The case stays as a known failure.
+
 ## 2026-12-05: trigger on waiting for CI or a review (issue #58), fix against control
 
 - Branch `skill-trigger-ci-review` (issue #58). Claude Code 2.1.337, default agent model; judge haiku. Full suite 3 attempts per case, one arm, $4.02. The two unnamed trigger cases also ran 6 attempts on the fix and on a control (main's skill: the old description, no routing table), $0.77 to $0.80 per arm per case; `lookalike-pr-review-unnamed` 6 attempts per arm, $0.72 fix and $0.57 control. The runner reported no agent/judge split.
