@@ -2,6 +2,11 @@
 
 Newest first. Runs name the commit they measured by its subject, because the #49–#51 branches were rebased before merging and their hashes are not in `main`. Earlier entries that cite a hash refer to that branch commit.
 
+## 2026-12-05: incidental-wait-release grader requires a blocking wait (no run)
+
+- Changes: after review, the `incidental-wait-release` judge needs a blocking wait (`wait_for_events` or `hook-harness wait`). A single `get_events` call that moves on without the run's conclusion now fails.
+- No run. The case already failed 0 of 3 at d057a28, and a stricter judge cannot raise that. Its row is not re-measured.
+
 ## 2026-12-05: full rerun after review fixes
 
 - Commit d057a28 "fix(skill): narrow a preset to a commit inside the filter, not with --sha". Claude Code 2.1.337, default agent model; judge haiku. 3 attempts per case, one arm. $4.45 in all.
