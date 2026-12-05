@@ -7,7 +7,7 @@ const REASON = [
   "Do not wait on GitHub with `gh run watch`, `gh event listen`, or a sleep/until/while loop around `gh`.",
   "- A PR's checks, reviews or comments: run `pr-shepherd <PR>`.",
   "- A workflow run on a branch, a deployment, a release, an external CI status, or a review requested from you: use hook-harness.",
-  "  MCP `wait_for_events` / `get_events`, or `hook-harness wait --on workflow:<name>@<branch> --since <time before the trigger>` run with Bash run_in_background.",
+  "  MCP `wait_for_events` / `get_events`, or `hook-harness wait --owner <owner> --on workflow:<name>@<branch> --since <time before the trigger>` run with Bash run_in_background.",
   "  See the hook-harness skill.",
   "Never fall back to sleep or polling.",
 ].join("\n");
