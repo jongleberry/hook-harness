@@ -13,28 +13,38 @@ const ACTIONS: Record<string, string> = {
 
 const PAGE = 100;
 const MAX_PAGES = 30;
-/** The issue event is created within about a second of the state event, on either side. */
-const SKEW_MS = 5000;
+/**
+ * Issue events carry whole seconds and were measured 0.2 to 1.2s before their state event, so
+ * only entries in [time - BEFORE_MS, time + AFTER_MS] can be its match. Several changes can land
+ * within seconds of each other (draft, close, reopen), so the newest entry up to the event wins,
+ * and a later one only when nothing came before it.
+ */
+const BEFORE_MS = 3000;
+const AFTER_MS = 1000;
 const RETRY_MS = 2000;
 
-/** The latest state action at or before `until`, from the issue events (oldest first). */
-async function latest(
+/** The state action whose issue event matches a state event at `time` (issue events are oldest first). */
+async function nearest(
   ctx: StreamsContext,
   target: PullRequestTarget,
-  until: number,
+  time: number,
 ): Promise<string | null> {
-  let found: string | null = null;
+  let before: string | null = null;
+  let after: string | null = null;
   for (let page = 1; page <= MAX_PAGES; page++) {
     const path = `/repos/${target.repo}/issues/${target.number}/events?per_page=${PAGE}&page=${page}`;
     const events = await getJson(ctx, apiUrl(path));
-    if (!Array.isArray(events)) return found;
+    if (!Array.isArray(events)) break;
     for (const event of events as unknown[]) {
       const action = ACTIONS[text(event, "event") ?? ""];
-      if (action && Date.parse(text(event, "created_at") ?? "") <= until) found = action;
+      const at = Date.parse(text(event, "created_at") ?? "");
+      if (!action || at < time - BEFORE_MS || at > time + AFTER_MS) continue;
+      if (at <= time) before = action;
+      else after ??= action;
     }
     if (events.length < PAGE) break;
   }
-  return found;
+  return before ?? after;
 }
 
 /** When the issue events say nothing: a merged or closed PR was closed, else unknown. */
@@ -53,9 +63,9 @@ export async function stateAction(
   time: string,
   pr: unknown,
 ): Promise<string | null> {
-  const until = Date.parse(time) + SKEW_MS;
-  const first = await latest(ctx, target, until);
+  const at = Date.parse(time);
+  const first = await nearest(ctx, target, at);
   if (first) return first;
   await ctx.sleep(RETRY_MS, ctx.signal);
-  return (await latest(ctx, target, until)) ?? fromPullRequest(pr);
+  return (await nearest(ctx, target, at)) ?? fromPullRequest(pr);
 }
