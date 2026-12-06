@@ -110,13 +110,50 @@ for await (const batch of pollEvents({
 | `fetchEventsPage(options)` | One `GET /events` request; returns the `EventsPage` (`events`, `cursor`, `more`, `gap`) as the relay sent it. Pages repeat events from the 60 seconds before `after`, and filters past 50 entries or 4000 characters are not sent, so filter and dedupe yourself or use `pollEvents`. `after` wins over `since`; with neither, reads from the start of the 24h retention.                                                                         |
 | `pollEvents(options)`      | Long-polls one owner or several until `signal` aborts. Yields `{owner, events, cursor, gap}` once per owner's poll (empty or not): each event once, only events matching `filters`/`on`; `gap` is that owner's. With several owners, `cursor` covers all of them. It uses the same format as `hook-harness wait`'s, so either can resume the other, single- or multi-owner. Each owner starts at its position in `after`, else `since`, else now. |
 | `pollPages(options)`       | The raw page loop under `pollEvents`, for one owner: yields `{page}` per poll, follows a cut-short page at once.                                                                                                                                                                                                                                                                                                                                  |
+| `resolveSource(env?)`      | Returns the `{kind, url, token}` to read: a local `hook-harness serve` named by `HOOK_HARNESS_SOURCE` (token from `HOOK_HARNESS_SOURCE_TOKEN`, may be empty; `kind: "serve"`) wins; otherwise `resolveClient`'s relay (`kind: "relay"`). Throws `NotLoggedInError` naming all three ways to set it up, and `TypeError` for a URL that would send a token in cleartext.                                                                            |
+| `waitForEvents(options)`   | `hook-harness wait` as a function: resolves with `{events, cursor, gap, timedOut, uncovered}` on the first matching events (after `settleMs`), or at `timeoutMs` with `timedOut: true`. See below.                                                                                                                                                                                                                                                |
 
 Options: `url` (`https:`, or `http:` only to `localhost`, `127.0.0.1` or `[::1]`; anything else throws `TypeError` so the token is never sent in cleartext), `token`, `owner` (`pollEvents` also takes an array), and optionally `repos`, `filters` (`EventFilter[]`), `on` (preset names as `--on` takes them), `payload` (default true), `after`, `since` (`Date`), `limit`, `signal`, `fetch`, and for the pollers `intervalMs` (default 5000) and `delay`. An unknown preset throws `TypeError`. A `pollEvents` `after` that is not a cursor from `pollEvents` or `wait`/`tail` throws `InvalidCursorError`; `fetchEventsPage` passes `after` to the relay as is, so a bad one there is a `BadRequestError`.
 
+`waitForEvents` is the blocking call for consumers that wake on events and then re-read state (as `pr-shepherd` does): resolve the source once, then wait once per tick.
+
+```ts
+import { resolveSource, waitForEvents } from "hook-harness/client";
+
+const source = await resolveSource(); // a local `serve`, else the relay
+let cursor: string | undefined; // persist it between runs to resume
+for (;;) {
+  const result = await waitForEvents({
+    source,
+    owner: ["acme", "acme-labs"], // optional for a `serve`, which is already scoped
+    repos: ["acme/api"],
+    filters: [{ event: "pull_request" }],
+    ...(cursor ? { after: cursor } : {}),
+    timeoutMs: 240_000,
+    settleMs: 0,
+    payload: false, // wake signals only
+  });
+  cursor = result.cursor;
+  if (result.gap) resync(); // the relay's 24h history no longer reaches the start point
+  for (const { owner, error } of result.uncovered) warn(owner, error.message); // that owner is no longer polled
+  if (result.events.length > 0) refresh(result.events);
+}
+```
+
+- Options: `source` (an `EventSourceConfig`) or `url` and `token` (a relay); `owner` (string or array; required for a relay), `repos`, `filters`, `on`, `payload` (default true), `after`, `since`, `timeoutMs` (default 240000), `settleMs` (default 10000; 0 resolves on the first match), `intervalMs` (default 5000), `signal`, `fetch`. `after` takes a `cursor` from `pollEvents`, `waitForEvents` or `hook-harness wait`, and the CLI can resume the client's.
+- Each event is delivered once, and only if it matches `filters`/`on`. With several owners, events are in time order and `cursor` covers all of them. A `gap` resolves at once.
+- Transient errors (network, 5xx) are retried until `timeoutMs`; if nothing has matched by then the last error throws, and an error after a match returns the match. `BadRequestError` (other than the `filters` case below), `InvalidCursorError` and `TypeError` throw.
+- Aborting `signal` rejects with its reason (`signal.reason`); events collected so far are discarded, so resume from the last saved `cursor`.
+- Per-owner auth: a 401 or 403 for one owner stops polling that owner only and lists it in `uncovered` (`{owner, error}`, with the `AuthError`); the other owners carry on, and when every owner is uncovered it resolves at once instead of waiting out the timeout. `pollEvents` still throws auth errors.
+
+**Serve.** `waitForEvents` and `pollEvents` take `source: {kind: "serve", ...}` and read the `serve` SSE stream, resuming from `after` with `Last-Event-ID`. `filters`, `on` and `repos` narrow it (`repos` becomes a `repo` condition on each filter); `payload` has no effect. A `serve` has one position, so a cursor that covers several owners throws `InvalidCursorError`: resume it with a cursor from the same `serve`. If `serve` refuses the token, `waitForEvents` lists every requested owner in `uncovered` (a single `{owner: ""}` when none was given) and `pollEvents` throws `AuthError`. With `kind: "relay"`, `pollEvents({source, owner})` is the same as passing `url` and `token`.
+
+**Filters rejected by the relay.** When the relay answers HTTP 400 to a request that carried `filters`, `pollPages`, `pollEvents` and `waitForEvents` retry that request without them and stop sending them for the rest of that poll (local filtering keeps the results exact), so that case succeeds instead of throwing `BadRequestError`. A 400 without `filters` still throws. `fetchEventsPage` is unchanged.
+
 HTTP errors carry `status`:
 
-- `UnauthorizedError` (401) and `OutOfScopeError` (403, with `owner` and the token's `scopes` when the relay names them) extend `AuthError`. Retrying cannot help, so the pollers throw them.
-- `BadRequestError` (400) is a missing `owner` or a bad `after` or `filters`, with the relay's reason in the message. It extends `RelayError`, and the pollers throw it too.
+- `UnauthorizedError` (401) and `OutOfScopeError` (403, with `owner` and the token's `scopes` when the relay names them) extend `AuthError`. Retrying cannot help, so the pollers throw them (`waitForEvents` reports them in `uncovered` instead).
+- `BadRequestError` (400) is a missing `owner` or a bad `after` or `filters`, with the relay's reason in the message. It extends `RelayError`, and the pollers throw it too (except a 400 to a request with `filters`, which is retried without them).
 - `RelayError` is any other HTTP status. It and network errors (`TypeError`) are transient: the pollers yield `{error}` and retry with exponential backoff capped at 5 minutes, without end. There is no separate outage signal: count consecutive `{error}` batches, or bound the wait with `signal`.
 - With several owners, an error the pollers throw stops every owner's poll.
 - Aborting `signal` ends the pollers without yielding an error for the request it cut short.

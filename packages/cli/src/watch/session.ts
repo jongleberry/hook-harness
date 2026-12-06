@@ -2,10 +2,11 @@ import { matches, type Envelope, type EventFilter } from "@hook-harness/protocol
 
 import { list, str, UsageError, type Values } from "../args.ts";
 import { resolveClient } from "../client/config.ts";
+import { withRepos } from "../client/repos.ts";
 import { parseDuration, parseSince } from "../duration.ts";
 import type { Ctx } from "../types.ts";
 import { decodeCursor, encodeCursor, forOwners, type Cursor } from "./cursor.ts";
-import { buildFilters, withRepos } from "./flags.ts";
+import { buildFilters } from "./flags.ts";
 import { ownersSource } from "./owners.ts";
 import { sseSource } from "./sse-source.ts";
 import { readCursor, writeCursor } from "./store.ts";

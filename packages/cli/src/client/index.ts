@@ -23,5 +23,8 @@ export {
   type EventsBatch,
   type PageResult,
   type PollEventsOptions,
+  type PollEventsSourceOptions,
   type PollPagesOptions,
 } from "./poll.ts";
+export { resolveSource, type EventSourceConfig } from "./source.ts";
+export { waitForEvents, type WaitForEventsOptions, type WaitResult } from "./wait.ts";
