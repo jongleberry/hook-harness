@@ -123,9 +123,36 @@ HTTP errors carry `status`:
 
 `Envelope`, `EventFilter` and `EventsPage` are exported as types.
 
+### Waking on pull request changes: `watchPullRequests`
+
+To know only _when_ to read a pull request again (a push, a check suite finishing, a review, a state change, a merge conflict), follow it through GitHub Event Streams with a GitHub token and no relay:
+
+```ts
+import { resolveGitHubToken, watchPullRequests } from "hook-harness/client";
+
+const githubToken = await resolveGitHubToken(); // GH_TOKEN, else GITHUB_TOKEN, else `gh auth token`
+for await (const wake of watchPullRequests({
+  githubToken: githubToken!,
+  pullRequests: [{ repo: "acme/api", number: 42 }],
+  signal,
+})) {
+  if ("error" in wake) continue; // transient: retried with backoff
+  await readPullRequest(wake.pullRequest); // after an event, or a gap (events were lost)
+}
+```
+
+- It yields `{pullRequest, event}`, `{pullRequest, gap: true}` or `{pullRequest, error}`.
+  - `event` is what GitHub sent: `id`, `type` (such as `com.github.pull_request.head.changed.v1`), `time`, `apiUrl` (the changed pull request, review or check suite) and `conclusion` (check suites only, else `null`).
+  - Nothing else is fetched.
+  - GitHub can send an event twice, so dedupe on `id` if a repeat costs you anything.
+- Read the pull request once when you start: the first attach reports no gap.
+- If GitHub refuses the subscription for good, it throws `StreamsUnavailableError`, and you fall back to polling. Reasons include Event Streams not being enabled for the account, the 100-subscription cap, or no access. `TypeError` means a malformed target.
+- Merge-queue ejections, pushes to the base branch, comments, labels and the other relay-only events listed below never arrive this way.
+- Subscriptions are shared: one per pull request with every Event Streams type, the same one `streamPullRequestEvents` and `pollEvents` use. They are never deleted, because a delete ends every other reader's stream, and they expire after 24 hours.
+
 ### Event Streams as a second source
 
-`pollEvents` can also follow pull requests through GitHub Event Streams (`POST /event-subscriptions`), with a GitHub token instead of (or next to) the relay:
+`pollEvents` can also follow pull requests through Event Streams, next to or instead of the relay. It reads each event's details into an `Envelope`, so `filters` and `on` apply as they do to the relay's:
 
 ```ts
 import { pollEvents, resolveGitHubToken } from "hook-harness/client";
@@ -144,13 +171,14 @@ for await (const batch of pollEvents({
 }
 ```
 
-| Export                             | What it does                                                                                                                                                                                                                                                     |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `resolveGitHubToken(env?)`         | `GH_TOKEN`, else `GITHUB_TOKEN`, else the output of `gh auth token`, else `undefined`. Never throws.                                                                                                                                                             |
-| `streamPullRequestEvents(options)` | The lower-level source: follows `pullRequests` (`{repo: "owner/name", number}`) with `githubToken` (and optionally `fetch`, `signal`, `sleep`, `intervalMs`). Yields `{pullRequest, events, gap}`, or `{pullRequest, error}` for a transient failure it retries. |
-| `StreamsUnavailableError`          | GitHub refused a subscription for a reason retrying cannot fix (any 4xx but 408 and 429: Event Streams not enabled for the account, the 100-subscription cap, a rejected token or PR). Carries `status` and GitHub's `message`.                                  |
-| `StreamsError`                     | A transient subscribe or stream failure (429, 5xx, a rate-limited 403, network). It arrives as an `{error}` batch and is retried with the same backoff as the relay.                                                                                             |
-| `NoEventSourceError`               | `pollEvents` has nothing to read: no relay `url` and `token`, no `githubToken` with `pullRequests`, or streams were the only source and became unavailable.                                                                                                      |
+| Export                             | What it does                                                                                                                                                                                                                                                                     |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `resolveGitHubToken(env?)`         | `GH_TOKEN`, else `GITHUB_TOKEN`, else the output of `gh auth token`, else `undefined`. Never throws.                                                                                                                                                                             |
+| `watchPullRequests(options)`       | Wake-only, above: follows `pullRequests` (`{repo: "owner/name", number}`) with `githubToken` (and optionally `fetch`, `signal`, `sleep`, `intervalMs`). Yields `{pullRequest, event}`, `{pullRequest, gap: true}`, or `{pullRequest, error}` for a transient failure it retries. |
+| `streamPullRequestEvents(options)` | `watchPullRequests` with each event read into an `Envelope` (one or more API reads per event), and the same options. Yields `{pullRequest, events, gap}`, or `{pullRequest, error}` for a transient failure it retries.                                                          |
+| `StreamsUnavailableError`          | GitHub refused a subscription for a reason retrying cannot fix (any 4xx but 408 and 429: Event Streams not enabled for the account, the 100-subscription cap, a rejected token or PR). Carries `status` and GitHub's `message`.                                                  |
+| `StreamsError`                     | A transient subscribe or stream failure (429, 5xx, a rate-limited 403, network). It arrives as an `{error}` batch and is retried with the same backoff as the relay.                                                                                                             |
+| `NoEventSourceError`               | `pollEvents` has nothing to read: no relay `url` and `token`, no `githubToken` with `pullRequests`, or streams were the only source and became unavailable.                                                                                                                      |
 
 `pollEvents` takes four more options, all additive; calls that pass none behave exactly as before:
 

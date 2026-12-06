@@ -84,8 +84,8 @@ describe("build output", () => {
     await writeFile(
       join(app, "use.ts"),
       [
-        'import { fetchEventsPage, pollEvents, OutOfScopeError } from "hook-harness/client";',
-        'import type { Envelope, EventFilter, EventsPage } from "hook-harness/client";',
+        'import { fetchEventsPage, pollEvents, watchPullRequests, OutOfScopeError } from "hook-harness/client";',
+        'import type { Envelope, EventFilter, EventsPage, PullRequestWake } from "hook-harness/client";',
         'const filter: EventFilter = { event: "push" };',
         "const page: Promise<EventsPage> = fetchEventsPage({",
         '  url: "u", token: "t", owner: "o", filters: [filter],',
@@ -96,7 +96,10 @@ describe("build output", () => {
         '  githubToken: "g", pullRequests: [{ repo: "o/r", number: 1 }], on: ["ejection"],',
         "  onSourceUnavailable: (info) => console.log(info.source, info.reason),",
         "});",
-        "export { batches, ids, streamed, OutOfScopeError };",
+        "const wakes: AsyncGenerator<PullRequestWake> = watchPullRequests({",
+        '  githubToken: "g", pullRequests: [{ repo: "o/r", number: 1 }],',
+        "});",
+        "export { batches, ids, streamed, wakes, OutOfScopeError };",
       ].join("\n"),
     );
     const tsc = join(root, "node_modules/.bin/tsc");
@@ -110,7 +113,8 @@ describe("build output", () => {
     expect(stdout.trim()).toBe(
       "AuthError,BadRequestError,InvalidCursorError,NoEventSourceError,NotLoggedInError,OutOfScopeError," +
         "RelayError,StreamsError,StreamsUnavailableError,UnauthorizedError," +
-        "fetchEventsPage,pollEvents,pollPages,resolveClient,resolveGitHubToken,streamPullRequestEvents",
+        "fetchEventsPage,pollEvents,pollPages,resolveClient,resolveGitHubToken,streamPullRequestEvents," +
+        "watchPullRequests",
     );
     await rm(app, { recursive: true });
   }, 60_000);
