@@ -18,11 +18,8 @@ describe("classify: denied", () => {
     "gh run watch --exit-status 123 && echo done",
     "gh -R owner/repo run watch 1",
     "gh run --repo owner/repo watch 1",
-    "gh event --repo owner/repo listen",
     "cd repo && gh run watch",
     "timeout 600 gh run watch 5",
-    "gh event listen",
-    "gh event listen --events push",
     "sleep 240; gh run view 1",
     "sleep 60 && gh api repos/o/r/actions/runs",
     "until gh run view 1 --json conclusion | grep success; do sleep 5; done",
@@ -46,6 +43,10 @@ describe("classify: denied", () => {
 
 describe("classify: allowed", () => {
   it.each([
+    // GitHub Event Streams is pushed, not polled.
+    "gh event listen",
+    "gh event --repo owner/repo listen",
+    "gh event listen --resource https://github.com/o/r/pull/1 --event com.github.pull_request.state.changed.v1",
     "gh pr checks --watch",
     "gh pr checks 12 --watch --fail-fast",
     "gh run view 123",

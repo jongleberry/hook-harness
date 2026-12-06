@@ -1,11 +1,12 @@
 // PreToolUse hook (Bash): refuse commands that wait on GitHub by watching or polling, and route
-// the agent to pr-shepherd or hook-harness. Plain Node, no dependencies, erasable TS only.
+// the agent to pr-shepherd or hook-harness. `gh event listen` (GitHub Event Streams) is allowed: it
+// is pushed, not polled, and is separate from hook-harness. Plain Node, no dependencies, erasable TS only.
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const REASON = [
-  "Do not wait on GitHub with `gh run watch`, `gh event listen`, or a sleep/until/while loop around `gh`.",
-  "- A PR's checks, reviews or comments: run `pr-shepherd <PR>`.",
+  "Do not wait on GitHub with `gh run watch` or a sleep/until/while loop around `gh`.",
+  "- A PR's checks, reviews or comments: run `pr-shepherd <PR>` (or `gh event listen --resource <PR URL>` for a single wake).",
   "- A workflow run on a branch, a deployment, a release, an external CI status, or a review requested from you: use hook-harness.",
   "  MCP `wait_for_events` / `get_events`, or `hook-harness wait --owner <owner> --on workflow:<name>@<branch> --since <time before the trigger>` run with Bash run_in_background.",
   "  See the hook-harness skill.",
@@ -17,7 +18,6 @@ const START = String.raw`(?:^|[;&|({\n\`]|\$\(|\s-c\s+["'])\s*(?:(?:until|while|
 // Inherited gh flags can appear before or between subcommands.
 const GH_FLAGS = String.raw`(?:(?:-R|--repo)\s+\S+\s+|-\S+\s+)*`;
 const GH_WATCH = new RegExp(String.raw`${START}gh\s+${GH_FLAGS}run\s+${GH_FLAGS}watch\b`);
-const GH_LISTEN = new RegExp(String.raw`${START}gh\s+${GH_FLAGS}event\s+${GH_FLAGS}listen\b`);
 const GH = new RegExp(String.raw`${START}gh\s`);
 const SLEEP = new RegExp(String.raw`${START}sleep\s`);
 const LOOP = new RegExp(String.raw`${START}(?:until|while)\s`, "g");
@@ -39,7 +39,7 @@ function stripText(command: string): string {
 /** Returns the deny reason for a polling or watching command, or null to allow it. */
 export function classify(command: string): string | null {
   const code = stripText(command);
-  if (GH_WATCH.test(code) || GH_LISTEN.test(code)) return REASON;
+  if (GH_WATCH.test(code)) return REASON;
   if (!GH.test(code)) return null;
   if (SLEEP.test(code)) return REASON;
   if (loops(code).some((loop) => GH.test(loop) && !READ_LOOP.test(loop))) return REASON;

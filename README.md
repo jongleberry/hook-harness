@@ -46,6 +46,19 @@ hook-harness wait --owner acme --on ejection,main-failure,dependabot-pr,/shepher
 - **Multiple owners:** `--owner acme,acme-labs` polls each owner under one cursor (the token's repo scope must cover every owner).
 - **Provenance:** `authorAssociation` and `author` come from the webhook. Private org members appear as `CONTRIBUTOR` or `NONE`, so verify membership via the GitHub API before privileged actions (see [docs/github-app.md](docs/github-app.md#notes-for-agents)).
 
+## GitHub Event Streams (`gh event listen`)
+
+hook-harness does not use [GitHub Event Streams](https://docs.github.com/integrations/how-tos/using-github-event-streams), and it has no plans to add it as a source. The two are separate tools:
+
+|               | GitHub Event Streams                                                | hook-harness                                                                                                            |
+| ------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Scope         | One pull request per subscription                                   | Every event the GitHub App receives, for whole owners and repos                                                         |
+| Events        | Head changes, check suites, reviews, state changes, merge conflicts | Also merge-queue ejections, pushes, workflow runs, comments and slash commands, labels, deployments, releases, statuses |
+| Setup         | The user's `gh` token                                               | A deployed relay and a GitHub App                                                                                       |
+| Missed events | Lost (no replay)                                                    | Kept for 24 hours behind a cursor                                                                                       |
+
+To wait on one pull request's changes, use `gh event listen` (or pr-shepherd, which can use it). For anything else, use hook-harness.
+
 ## Sharing one poller: `hook-harness serve`
 
 Several agents on one machine can share a single relay poller. `serve` polls the relay once and fans events out over Server-Sent Events; `wait` and `tail` read from it with `--source` (or `HOOK_HARNESS_SOURCE`).
@@ -141,7 +154,7 @@ codex plugin marketplace add jongleberry/ratchet-stack --ref main
 codex plugin add hook-harness@ratchet-stack
 ```
 
-The hook refuses `gh run watch`, `gh event listen` and `sleep`/`until`/`while` loops around `gh`, and points the agent at `pr-shepherd` or `hook-harness wait`. It runs in subagents too. Quoted `--body`/`-m` text and heredocs are ignored on a best-effort basis. To turn it off, disable the plugin in `/plugin` or set `"disableAllHooks": true` in settings.
+The hook refuses `gh run watch` and `sleep`/`until`/`while` loops around `gh`, and points the agent at `pr-shepherd` or `hook-harness wait`. It allows `gh event listen`, which is pushed rather than polled (see [GitHub Event Streams](#github-event-streams-gh-event-listen)). It runs in subagents too. Quoted `--body`/`-m` text and heredocs are ignored on a best-effort basis. To turn it off, disable the plugin in `/plugin` or set `"disableAllHooks": true` in settings.
 
 ### CLI and relay
 
