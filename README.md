@@ -123,6 +123,62 @@ HTTP errors carry `status`:
 
 `Envelope`, `EventFilter` and `EventsPage` are exported as types.
 
+### Event Streams as a second source
+
+`pollEvents` can also follow pull requests through GitHub Event Streams (`POST /event-subscriptions`), with a GitHub token instead of (or next to) the relay:
+
+```ts
+import { pollEvents, resolveGitHubToken } from "hook-harness/client";
+
+const githubToken = await resolveGitHubToken(); // GH_TOKEN, else GITHUB_TOKEN, else `gh auth token`
+for await (const batch of pollEvents({
+  githubToken: githubToken!,
+  pullRequests: [{ repo: "acme/api", number: 42 }],
+  filters: [{ event: "check_suite", conclusion: "failure" }],
+  onSourceUnavailable: ({ source, reason }) => console.warn(`${source}: ${reason}`),
+  signal,
+})) {
+  if ("error" in batch) continue;
+  if (batch.gap) await sweepTheApi(); // events may have been lost: read the PR's current state
+  handle(batch.events);
+}
+```
+
+| Export                             | What it does                                                                                                                                                                                                                                                     |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `resolveGitHubToken(env?)`         | `GH_TOKEN`, else `GITHUB_TOKEN`, else the output of `gh auth token`, else `undefined`. Never throws.                                                                                                                                                             |
+| `streamPullRequestEvents(options)` | The lower-level source: follows `pullRequests` (`{repo: "owner/name", number}`) with `githubToken` (and optionally `fetch`, `signal`, `sleep`, `intervalMs`). Yields `{pullRequest, events, gap}`, or `{pullRequest, error}` for a transient failure it retries. |
+| `StreamsUnavailableError`          | GitHub refused a subscription for a reason retrying cannot fix (any 4xx but 408 and 429: Event Streams not enabled for the account, the 100-subscription cap, a rejected token or PR). Carries `status` and GitHub's `message`.                                  |
+| `StreamsError`                     | A transient subscribe or stream failure (429, 5xx, a rate-limited 403, network). It arrives as an `{error}` batch and is retried with the same backoff as the relay.                                                                                             |
+| `NoEventSourceError`               | `pollEvents` has nothing to read: no relay `url` and `token`, no `githubToken` with `pullRequests`, or streams were the only source and became unavailable.                                                                                                      |
+
+`pollEvents` takes four more options, all additive; calls that pass none behave exactly as before:
+
+- `pullRequests` and `githubToken` set up the streams source.
+- `sources` is `"auto"` (default: every source the options set up) or a list such as `["relay"]` or `["streams"]` that restricts it.
+- `onSourceUnavailable({source, reason, error?})` is called once per source that cannot serve everything asked for. Without `url` and `token`, `owner` is optional (the batch `owner` is the pull request's repo owner).
+
+Behaviour:
+
+- Streams events come out as ordinary `{owner, events, cursor, gap}` batches, filtered by `filters`/`on` like the relay's. A batch is yielded only when an event or a gap arrives, not for each heartbeat. With the relay running, `cursor` is the relay's latest, unchanged; with streams alone it is a fresh cursor at that moment (still the format `wait --after` takes).
+- Event Streams replays nothing, so every (re)attach after the first yields an empty batch with `gap: true` once the stream is open: sweep the API then, as for the relay's `gap`. The first attach reports no gap; read the current state when you start.
+- Each pull request gets one subscription with a fixed set of five event types, so processes share it. Subscriptions are never deleted (that would end every other reader's stream); they expire after 24 hours, and the next attach creates a new one.
+- Degradation: if GitHub refuses the subscription, `onSourceUnavailable` is called with `source: "streams"` and the relay carries on. With streams alone, that is a `NoEventSourceError` (its `cause` is the `StreamsUnavailableError`) after the callback. If `filters`/`on` ask for events only the relay has and there is no relay, `onSourceUnavailable` is called with `source: "relay"` and names them, then streams carry on.
+- With both sources, an event one of them already delivered is dropped from the other (same event, action, repo and PR, head SHA, check suite ID or review URL within ten minutes). A real repeat from one source (a check suite that completes twice) still arrives twice. Whichever source delivers first wins, so the thin stream copy can win over the relay's, which has the `payload`.
+- The GitHub token is sent only to `https://api.github.com`.
+
+Stream envelopes are thin: Event Streams sends no webhook payload and no sender, so they have `payloadOmitted: "disabled"`, `sender: null`, and no `payload`. Each event's details are read from the API after it arrives (if that read fails, the envelope still arrives with only `event`, `action`, `repo` and `prs`). They map to:
+
+| Event Streams type           | Envelope                                                                                                                                                                             |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `head.changed`               | `pull_request` `synchronize`, with `headSha`, `headRef`, `baseRef`                                                                                                                   |
+| `check_suite.status.changed` | `check_suite` `completed`, with `conclusion`, `app`, `checkSuiteId`, `headSha`, `headRef`                                                                                            |
+| `review.submitted`           | `pull_request_review` `submitted`, with `author`, `authorAssociation`, `command`, `url`, and `headSha` (the reviewed commit); no `headRef`/`baseRef`, so a `branch` filter misses it |
+| `state.changed`              | `pull_request` `ready_for_review`, `converted_to_draft`, `closed` (also a merge) or `reopened`, read from the PR's issue events; `null` when they say nothing and the PR is open     |
+| `merge_conflict`             | `pull_request` `merge_conflict`                                                                                                                                                      |
+
+With Event Streams alone, these never arrive: merge-queue ejections (`ejection`) and `merge_group`, pushes, `workflow_run` and `main-failure`, comments and `/command` presets, labels, review requests, deployments, releases, commit statuses, check runs (only check suites arrive), and pull request events such as `opened` or `edited`. `serve`, `wait`, `tail` and the MCP server still read the relay only.
+
 ## Install
 
 Requires Node 24+.

@@ -43,6 +43,35 @@ export class InvalidCursorError extends Error {
   override name = "InvalidCursorError";
 }
 
+/** Event Streams answered a subscribe or stream request with a transient failure (retried). */
+export class StreamsError extends Error {
+  override name = "StreamsError";
+  readonly status: number | undefined;
+  constructor(message: string, status?: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/**
+ * GitHub refused an Event Streams subscription for a reason retrying cannot fix: the account is
+ * not enabled, the 100-subscription cap is reached, or the token or resource is rejected
+ * (any 4xx other than 408 and 429). `message` is GitHub's own.
+ */
+export class StreamsUnavailableError extends Error {
+  override name = "StreamsUnavailableError";
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** `pollEvents` has no event source: no relay URL and token, and no GitHub token with pull requests. */
+export class NoEventSourceError extends Error {
+  override name = "NoEventSourceError";
+}
+
 /** No relay URL and token in the environment or the saved `hook-harness login`. */
 export class NotLoggedInError extends Error {
   override name = "NotLoggedInError";

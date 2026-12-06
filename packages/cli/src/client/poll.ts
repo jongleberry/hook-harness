@@ -1,5 +1,3 @@
-import { setTimeout } from "node:timers/promises";
-
 import { matches, type Envelope, type EventsPage } from "@hook-harness/protocol";
 
 import {
@@ -20,6 +18,9 @@ import {
   type EventsQuery,
 } from "./events.ts";
 import { merge } from "./merge.ts";
+import { planSources, type SourceOptions, type StreamsPollEventsOptions } from "./plan.ts";
+import { defaultSleep } from "./sleep.ts";
+import { streamsCursor, withStreams } from "./sources.ts";
 
 /** One poll: a page, or the error it hit (retried after a backoff). */
 export type PageResult = { page: EventsPage } | { error: Error };
@@ -36,9 +37,6 @@ export interface PollPagesOptions extends Connection, EventsQuery {
   /** Resolves after `ms`, or early when `signal` aborts. Must not reject. */
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
-
-const defaultSleep = (ms: number, signal: AbortSignal): Promise<void> =>
-  setTimeout(ms, undefined, { signal }).catch(() => undefined);
 
 /**
  * Polls `GET /events` until `signal` aborts. A page that was cut short (`more`) is followed up at
@@ -75,7 +73,8 @@ export async function* pollPages(options: PollPagesOptions): AsyncGenerator<Page
   }
 }
 
-export interface PollEventsOptions extends Omit<PollPagesOptions, "after" | "owner"> {
+export interface PollEventsOptions
+  extends Omit<PollPagesOptions, "after" | "owner">, SourceOptions {
   /** One owner, or several polled side by side under one cursor (like `wait --owner a,b`). */
   owner: string | string[];
   /** A `cursor` from an earlier batch, or one printed by `hook-harness wait`/`tail`. */
@@ -96,6 +95,20 @@ export type EventsBatch = { owner: string } & (
   | { error: Error }
 );
 
+const lowercased = (owner: string | string[] | undefined): string[] => [
+  ...new Set([owner ?? []].flat().map((name) => name.toLowerCase())),
+];
+
+/** Where each owner starts: `after`, else `since`, else now. */
+function startingCursor(
+  options: Pick<PollEventsOptions, "after" | "since">,
+  owners: string[],
+): Cursor {
+  const fresh = (): Position => ({ sk: String((options.since ?? new Date()).getTime()), seen: [] });
+  const after = options.after === undefined ? fresh() : decodeCursor(options.after);
+  return forOwners(after, owners, fresh);
+}
+
 async function* tagged(
   owner: string,
   poll: AsyncGenerator<PageResult>,
@@ -108,14 +121,47 @@ async function* tagged(
  * dropped) and only events matching `filters`/`on`, so it is exact even when filters are too big
  * to send. Yields a batch for every poll, empty or not, naming the owner it came from; with
  * several owners, `cursor` covers them all. Throws `InvalidCursorError` for a bad `after` and `TypeError` for an unknown preset.
+ *
+ * With `githubToken` and `pullRequests` it also (or, without `url` and `token`, only) follows
+ * those pull requests through GitHub Event Streams: see `SourceOptions`. Throws `NoEventSourceError`
+ * when no source is set up.
  */
-export async function* pollEvents(options: PollEventsOptions): AsyncGenerator<EventsBatch> {
+export function pollEvents(options: PollEventsOptions): AsyncGenerator<EventsBatch>;
+export function pollEvents(options: StreamsPollEventsOptions): AsyncGenerator<EventsBatch>;
+export function pollEvents(
+  options: PollEventsOptions | StreamsPollEventsOptions,
+): AsyncGenerator<EventsBatch> {
+  return events(options);
+}
+
+async function* events(
+  options: PollEventsOptions | StreamsPollEventsOptions,
+): AsyncGenerator<EventsBatch> {
+  const plan = planSources(options);
+  if (!plan.streams) return yield* relayEvents(options as PollEventsOptions);
+  const { pullRequests = [], githubToken = "" } = options;
+  const owners = lowercased(options.owner);
+  const named =
+    owners.length > 0 ? owners : lowercased(pullRequests.map((t) => t.repo.split("/")[0]!));
+  const relay = (signal: AbortSignal) => relayEvents({ ...(options as PollEventsOptions), signal });
+  // Validates `after` too. Streams alone start now; with the relay, where the relay starts.
+  const start = encodeCursor(startingCursor(options, named));
+  yield* withStreams({
+    ...options,
+    pullRequests,
+    githubToken,
+    query: options,
+    owners: named,
+    relay: plan.relay ? relay : undefined,
+    cursor: plan.relay ? start : streamsCursor(named, Date.now()),
+  });
+}
+
+async function* relayEvents(options: PollEventsOptions): AsyncGenerator<EventsBatch> {
   const filters = queryFilters(options);
-  const owners = [...new Set([options.owner].flat().map((owner) => owner.toLowerCase()))];
+  const owners = lowercased(options.owner);
   if (owners.length === 0) throw new TypeError("owner is required");
-  const fresh = (): Position => ({ sk: String((options.since ?? new Date()).getTime()), seen: [] });
-  const after = options.after === undefined ? fresh() : decodeCursor(options.after);
-  let cursor: Cursor = forOwners(after, owners, fresh);
+  let cursor = startingCursor(options, owners);
   // Stops every owner's poll (and its sleep) once the consumer is done or one poll throws.
   const stop = new AbortController();
   const signal = AbortSignal.any([stop.signal, ...(options.signal ? [options.signal] : [])]);

@@ -92,7 +92,11 @@ describe("build output", () => {
         "});",
         "const ids = async (): Promise<string[]> => (await page).events.map((e: Envelope) => e.id);",
         'const batches = pollEvents({ url: "u", token: "t", owner: "o", on: ["ejection"] });',
-        "export { batches, ids, OutOfScopeError };",
+        "const streamed = pollEvents({",
+        '  githubToken: "g", pullRequests: [{ repo: "o/r", number: 1 }], on: ["ejection"],',
+        "  onSourceUnavailable: (info) => console.log(info.source, info.reason),",
+        "});",
+        "export { batches, ids, streamed, OutOfScopeError };",
       ].join("\n"),
     );
     const tsc = join(root, "node_modules/.bin/tsc");
@@ -104,8 +108,9 @@ describe("build output", () => {
       'import("hook-harness/client").then((m) => console.log(Object.keys(m).sort().join()))';
     const { stdout } = await run("node", ["--input-type=module", "-e", script], { cwd: app });
     expect(stdout.trim()).toBe(
-      "AuthError,BadRequestError,InvalidCursorError,NotLoggedInError,OutOfScopeError,RelayError,UnauthorizedError," +
-        "fetchEventsPage,pollEvents,pollPages,resolveClient",
+      "AuthError,BadRequestError,InvalidCursorError,NoEventSourceError,NotLoggedInError,OutOfScopeError," +
+        "RelayError,StreamsError,StreamsUnavailableError,UnauthorizedError," +
+        "fetchEventsPage,pollEvents,pollPages,resolveClient,resolveGitHubToken,streamPullRequestEvents",
     );
     await rm(app, { recursive: true });
   }, 60_000);

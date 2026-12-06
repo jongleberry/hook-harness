@@ -6,11 +6,23 @@ export {
   AuthError,
   BadRequestError,
   InvalidCursorError,
+  NoEventSourceError,
   NotLoggedInError,
   OutOfScopeError,
   RelayError,
+  StreamsError,
+  StreamsUnavailableError,
   UnauthorizedError,
 } from "./errors.ts";
+export type {
+  SourceName,
+  SourceOptions,
+  SourceUnavailable,
+  StreamsPollEventsOptions,
+} from "./plan.ts";
+export { streamPullRequestEvents, type StreamPullRequestEventsOptions } from "./streams/stream.ts";
+export { resolveGitHubToken, type RunGh } from "./streams/token.ts";
+export type { PullRequestTarget, StreamBatch } from "./streams/types.ts";
 export {
   fetchEventsPage,
   type Connection,
