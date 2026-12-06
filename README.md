@@ -50,14 +50,14 @@ hook-harness wait --owner acme --on ejection,main-failure,dependabot-pr,/shepher
 
 hook-harness does not use [GitHub Event Streams](https://docs.github.com/integrations/how-tos/using-github-event-streams), and it has no plans to add it as a source. The two are separate tools:
 
-|               | GitHub Event Streams                                                | hook-harness                                                                                                            |
-| ------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Scope         | One pull request per subscription                                   | Every event the GitHub App receives, for whole owners and repos                                                         |
-| Events        | Head changes, check suites, reviews, state changes, merge conflicts | Also merge-queue ejections, pushes, workflow runs, comments and slash commands, labels, deployments, releases, statuses |
-| Setup         | The user's `gh` token                                               | A deployed relay and a GitHub App                                                                                       |
-| Missed events | Lost (no replay)                                                    | Kept for 24 hours behind a cursor                                                                                       |
+|               | GitHub Event Streams                                                                                                                 | hook-harness                                                                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Scope         | One pull request per subscription                                                                                                    | Every event the GitHub App receives, for whole owners and repos                                                         |
+| Events        | Head changes, check suites, reviews, state changes, merge conflicts                                                                  | Also merge-queue ejections, pushes, workflow runs, comments and slash commands, labels, deployments, releases, statuses |
+| Setup         | The user's `gh` token and `gh` 2.105.0 or later. Event Streams is in public preview, so the account needs access; others are refused | A deployed relay and a GitHub App                                                                                       |
+| Missed events | Lost (no replay)                                                                                                                     | Kept for 24 hours behind a cursor                                                                                       |
 
-To wait on one pull request's changes, use `gh event listen` (or pr-shepherd, which can use it). For anything else, use hook-harness.
+To wait on one pull request's reviews, check suites, pushes, state changes or conflicts, use `gh event listen --resource <PR URL> --event <type>` (it needs at least one `--event`). It reports only changes after it prints `Listening for events.`, so read the pull request's current state once that message appears. Comments send no event. For comments and everything else, use hook-harness.
 
 ## Sharing one poller: `hook-harness serve`
 

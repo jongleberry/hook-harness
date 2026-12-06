@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 
 const REASON = [
   "Do not wait on GitHub with `gh run watch` or a sleep/until/while loop around `gh`.",
-  "- A PR's checks, reviews or comments: run `pr-shepherd <PR>` (or `gh event listen --resource <PR URL>` for a single wake).",
+  "- A PR's checks, reviews or comments: run `pr-shepherd <PR>`.",
+  "  To wake once on a PR's checks or reviews instead: `gh event listen --resource <PR URL> --event com.github.pull_request.check_suite.status.changed.v1,com.github.pull_request.review.submitted.v1`, then read the PR. Comments send no event.",
   "- A workflow run on a branch, a deployment, a release, an external CI status, or a review requested from you: use hook-harness.",
   "  MCP `wait_for_events` / `get_events`, or `hook-harness wait --owner <owner> --on workflow:<name>@<branch> --since <time before the trigger>` run with Bash run_in_background.",
   "  See the hook-harness skill.",
