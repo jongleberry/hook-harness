@@ -89,6 +89,7 @@ export function sseSource(ctx: SseContext, options: SseOptions): EventSource {
           for await (const chunk of response.body) {
             const events: Envelope[] = [];
             let gap = false;
+            let checkpoint: string | undefined;
             for (const item of parser.push(decoder.decode(chunk, { stream: true }))) {
               const taken = take(item);
               const idSk = taken.id ? skOf(taken.id) : undefined;
@@ -97,9 +98,10 @@ export function sseSource(ctx: SseContext, options: SseOptions): EventSource {
                 sk = idSk;
               }
               if (taken.event) events.push(taken.event);
+              if (taken.gap && taken.id && idSk) checkpoint = taken.id;
               gap ||= taken.gap;
             }
-            yield { page: { events, cursor: sk, gap } };
+            yield { page: { events, cursor: sk, gap }, ...(checkpoint ? { checkpoint } : {}) };
           }
           throw new Error("serve closed the stream");
         } catch (error) {

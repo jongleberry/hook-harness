@@ -84,6 +84,20 @@ export function decodeCursor(text: string): Cursor {
   throw new InvalidCursorError(INVALID);
 }
 
+/**
+ * The single-position cursor a `serve` gap's `checkpoint` names, or `cursor` when there is none
+ * or it cannot be read. Apply it before `advance` so events after the gap still move it on.
+ */
+export function resume(cursor: Cursor, checkpoint?: string): Cursor {
+  if (!checkpoint) return cursor;
+  try {
+    const { sk, seen } = decodeCursor(checkpoint);
+    return { sk, seen };
+  } catch {
+    return cursor;
+  }
+}
+
 function step(position: Position, page: EventsPage): { fresh: Envelope[]; next: Position } {
   const known = new Set(position.seen);
   const fresh = page.events.filter((event) => !known.has(event.id));

@@ -60,6 +60,22 @@ describe("wait/tail --source", () => {
     });
   });
 
+  it("wait returns a serve gap's checkpoint, delivery id included, as its cursor", async () => {
+    const checkpoint = encodeCursor({ sk: "g1", seen: ["newest"] });
+    const { h } = await sourced([
+      sse(`event: gap\ndata: ${JSON.stringify({ cursor: checkpoint })}\n\n`),
+    ]);
+    expect(
+      await wait(
+        ["--source", "http://127.0.0.1:7391", "--after", encodeCursor({ sk: "old", seen: [] })],
+        h.ctx,
+      ),
+    ).toBe(0);
+    const result = JSON.parse(h.out[0]!) as { gap: boolean; cursor: string };
+    expect(result.gap).toBe(true);
+    expect(result.cursor).toBe(checkpoint);
+  });
+
   it("tail prints NDJSON, reports gaps and retries a dropped stream from the last id", async () => {
     const gapId = encodeCursor({ sk: "g1", seen: [] });
     const { h, calls } = await sourced(

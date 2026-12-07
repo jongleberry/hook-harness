@@ -25,7 +25,7 @@ import { pollServe } from "./serve.ts";
 import type { EventSourceConfig } from "./source.ts";
 
 /** One poll: a page, or the error it hit (retried after a backoff). */
-export type PageResult = { page: EventsPage } | { error: Error };
+export type PageResult = { page: EventsPage; checkpoint?: string } | { error: Error };
 
 export interface PollPagesOptions extends Connection, EventsQuery {
   /** Relay cursor (or epoch ms) to start after. */
