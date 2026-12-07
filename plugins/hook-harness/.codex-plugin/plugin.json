@@ -1,6 +1,6 @@
 {
   "name": "hook-harness",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "description": "Consume GitHub events (merge-queue ejections, failed CI, slash commands) from Codex.",
   "author": {
     "name": "Jonathan Ong",
