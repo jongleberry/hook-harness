@@ -1,3 +1,5 @@
+import { setTimeout } from "node:timers/promises";
+
 import type { Envelope, EventFilter } from "@hook-harness/protocol";
 
 import { encodeCursor } from "../watch/cursor.ts";
@@ -118,8 +120,32 @@ export async function waitForEvents(options: WaitForEventsOptions): Promise<Wait
     uncovered,
   });
   const polls = openPolls(source, { ...rest, sleep: clamped }, owners, cursor, signal);
+  const results = merge(polls)[Symbol.asyncIterator]();
   try {
-    for await (const result of merge(polls)) {
+    for (;;) {
+      const next = results.next();
+      next.catch(() => undefined); // Lost to the deadline: its rejection is not ours to report.
+      // Independent of the polls, which can all be blocked on I/O (an idle stream, a stalled fetch).
+      const wake = new AbortController();
+      const at = settleAt ?? startedAt + timeoutMs;
+      const delay = Math.max(0, at - now().getTime());
+      // Cancelling the timer rejects it; only the result of the race that cancelled it is read.
+      const deadline = setTimeout(delay, "deadline" as const, { signal: wake.signal }).catch(
+        () => "deadline" as const,
+      );
+      const aborted = new Promise<"aborted">((resolve) => {
+        if (outer?.aborted) resolve("aborted");
+        outer?.addEventListener("abort", () => resolve("aborted"), { signal: wake.signal });
+      });
+      const step = await Promise.race([next, deadline, aborted]);
+      wake.abort();
+      if (step === "aborted") break;
+      if (step === "deadline") {
+        if (matched.length === 0 && lastError) throw lastError;
+        return finish(false, matched.length === 0);
+      }
+      if (step.done) break;
+      const result = step.value;
       const elapsed = now().getTime() - startedAt;
       if ("uncovered" in result) {
         uncovered.push(...result.owners.map((name) => ({ owner: name, error: result.uncovered })));
@@ -128,9 +154,10 @@ export async function waitForEvents(options: WaitForEventsOptions): Promise<Wait
         if (matched.length > 0) return finish(false, false);
         if (elapsed >= timeoutMs) throw lastError;
       } else {
-        const next = accept(cursor, result.page, filters, result.owner);
-        cursor = next.cursor;
-        matched.push(...next.events);
+        lastError = undefined;
+        const taken = accept(cursor, result.page, filters, result.owner);
+        cursor = taken.cursor;
+        matched.push(...taken.events);
         if (result.page.gap) return finish(true, false);
         if (matched.length > 0) settleAt ??= now().getTime() + settleMs;
         if (settleAt !== undefined && now().getTime() >= settleAt) return finish(false, false);
