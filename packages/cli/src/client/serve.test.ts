@@ -103,6 +103,16 @@ describe("pollEvents on a source", () => {
     expect(bare).toMatchObject({ owner: "", events: [{ id: "b" }] });
   });
 
+  it("survives a dropped stream with sleep explicitly undefined", async () => {
+    const { options } = setup([new Response("", { status: 500 }), sse(frame("a", "s1"))]);
+    const [dropped, batch] = await take(
+      pollEvents({ ...options, sleep: undefined as never, intervalMs: 1 }),
+      2,
+    );
+    expect(dropped).toMatchObject({ error: expect.any(Error) });
+    expect(batch).toMatchObject({ events: [{ id: "a" }] });
+  });
+
   it("throws when serve refuses the token or the cursor spans owners", async () => {
     const { options } = setup([new Response("", { status: 401 })]);
     await expect(take(pollEvents(options), 1)).rejects.toBeInstanceOf(AuthError);
