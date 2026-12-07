@@ -25,7 +25,7 @@ function json(res: ServerResponse, status: number, body: unknown): void {
 
 /** Replays from the ring buffer, then registers the client for live events (same tick). */
 function stream(deps: ServerDeps, req: IncomingMessage, res: ServerResponse, url: URL): void {
-  const { buffer, hub, upstream } = deps;
+  const { buffer, hub } = deps;
   let filters: EventFilter[];
   let after: Cursor | undefined;
   try {
@@ -47,7 +47,7 @@ function stream(deps: ServerDeps, req: IncomingMessage, res: ServerResponse, url
   res.on("close", () => hub.remove(client));
   if (!after) return;
   const replay = buffer.replay(after);
-  if (replay.gap) hub.send(client, gapFrame(buffer.head ?? upstream.health.cursor));
+  if (replay.gap) hub.send(client, gapFrame(buffer.head));
   for (const entry of replay.entries) {
     if (matchesAny(filters, entry.event)) hub.send(client, envelopeFrame(entry));
   }

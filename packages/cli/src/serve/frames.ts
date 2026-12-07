@@ -8,6 +8,10 @@ export function envelopeFrame(entry: Entry): string {
   return `id: ${entry.id}\nevent: envelope\ndata: ${JSON.stringify(entry.event)}\n\n`;
 }
 
-export function gapFrame(cursor: string): string {
-  return `event: gap\ndata: ${JSON.stringify({ cursor })}\n\n`;
+/**
+ * `cursor` is a bounded downstream position (a buffered event's id), or absent when the buffer
+ * is empty: the client then keeps its own cursor.
+ */
+export function gapFrame(cursor?: string): string {
+  return `event: gap\ndata: ${JSON.stringify(cursor ? { cursor } : {})}\n\n`;
 }

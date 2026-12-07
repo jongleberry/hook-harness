@@ -9,7 +9,7 @@ import type {
 import { resolveClient } from "../client/config.ts";
 import type { Ctx } from "../types.ts";
 import { collect } from "../watch/collect.ts";
-import { advance, encodeCursor } from "../watch/cursor.ts";
+import { encodeCursor, follow } from "../watch/cursor.ts";
 import { forOwners } from "../watch/cursor.ts";
 import { ownersSource } from "../watch/owners.ts";
 import { matchesAny, ownerList, startFrom, type Session } from "../watch/session.ts";
@@ -128,7 +128,7 @@ export function getEvents(input: ScopeInput, ctx: Ctx, extra: Extra): Promise<Ca
     let gap = false;
     for await (const result of session.source.poll(cursor)) {
       if ("error" in result) throw result.error;
-      const step = advance(cursor, result.page, result.owner);
+      const step = follow(cursor, result);
       cursor = step.next;
       events.push(...step.fresh.filter((event) => matchesAny(session.filters, event)));
       gap ||= result.page.gap;

@@ -22,6 +22,15 @@ const steps = () => ({
 });
 
 describe("several owners over MCP", () => {
+  it("get_events resumes from the cursor a gap returned", async () => {
+    const h = await start([page([], "sg", true), page([ev("n", 3)], "sn")]);
+    const first = jsonOf(await h.call("get_events", { owner: "a" }));
+    expect(first.gap).toBe(true);
+    const second = jsonOf(await h.call("get_events", { owner: "a", after: first.cursor }));
+    expect(second).toMatchObject({ gap: false, events: [{ id: "n" }] });
+    expect(decodeCursor(first.cursor as string).sk).toBe("sg");
+  });
+
   it("get_events polls each owner once and returns one cursor", async () => {
     const h = await start(steps());
     const body = jsonOf(await h.call("get_events", { owner: "a, b" }));

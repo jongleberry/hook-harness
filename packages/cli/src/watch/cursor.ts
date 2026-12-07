@@ -1,6 +1,7 @@
 import type { Envelope, EventsPage } from "@hook-harness/protocol";
 
 import { InvalidCursorError } from "../client/errors.ts";
+import type { GapInfo } from "./types.ts";
 
 /** One relay stream's resume point: sort key plus delivery IDs inside the relay's overlap. */
 export interface Position {
@@ -84,6 +85,28 @@ export function decodeCursor(text: string): Cursor {
   throw new InvalidCursorError(INVALID);
 }
 
+/**
+ * The position a `serve` gap frame's id names. Only the bounded form `serve` sends counts: one
+ * position with at most one delivery id. A multi-owner relay cursor or an unreadable id is
+ * refused, so it can never grow the cursor a client resumes from.
+ */
+export function gapPosition(id: string): Position | undefined {
+  try {
+    const { sk, seen, owners } = decodeCursor(id);
+    return owners || seen.length > 1 ? undefined : { sk, seen };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The cursor a `serve` gap's `checkpoint` names, or `cursor` when there is none or it is not
+ * the bounded form. Apply it before `advance` so events after the gap still move it on.
+ */
+export function resume(cursor: Cursor, checkpoint?: string): Cursor {
+  return (checkpoint && gapPosition(checkpoint)) || cursor;
+}
+
 function step(position: Position, page: EventsPage): { fresh: Envelope[]; next: Position } {
   const known = new Set(position.seen);
   const fresh = page.events.filter((event) => !known.has(event.id));
@@ -113,4 +136,22 @@ export function advance(
   if (!position) return step(cursor, page);
   const { fresh, next } = step(position, page);
   return { fresh, next: combine({ ...cursor.owners, [owner!]: next }) };
+}
+
+/**
+ * `advance` for a poll result: applies a `serve` gap's checkpoint first, so the cursor a caller
+ * saves or returns never re-reports the gap. Every caller that advances on a source's result
+ * that can come from a `serve` uses this.
+ */
+export function follow(
+  cursor: Cursor,
+  result: { page: EventsPage; owner?: string } & GapInfo,
+): { fresh: Envelope[]; next: Cursor } {
+  const { before, checkpoint, page, owner } = result;
+  // Events that came before the gap frame are advanced against the cursor as it was.
+  const early = before
+    ? advance(cursor, { events: before.events, cursor: before.cursor, gap: false }, owner)
+    : undefined;
+  const step = advance(resume(early?.next ?? cursor, checkpoint), page, owner);
+  return { fresh: [...(early?.fresh ?? []), ...step.fresh], next: step.next };
 }

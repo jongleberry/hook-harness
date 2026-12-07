@@ -1,6 +1,6 @@
 import type { Envelope, EventFilter } from "@hook-harness/protocol";
 
-import { decodeCursor, encodeCursor } from "./cursor.ts";
+import { decodeCursor, encodeCursor, gapPosition } from "./cursor.ts";
 import { createSseParser, type SseItem } from "./sse-parser.ts";
 import { AuthError } from "../client/errors.ts";
 import { backoffMs } from "../client/events.ts";
@@ -49,7 +49,8 @@ function take(item: SseItem): Taken {
     return { id: item.id, event: JSON.parse(item.data) as Envelope, gap: false };
   }
   if (item.event === "gap") {
-    return { id: (JSON.parse(item.data) as { cursor?: string }).cursor, gap: true };
+    const { cursor } = JSON.parse(item.data) as { cursor?: string };
+    return { id: cursor && gapPosition(cursor) ? cursor : undefined, gap: true };
   }
   return { id: undefined, gap: false };
 }
@@ -87,11 +88,21 @@ export function sseSource(ctx: SseContext, options: SseOptions): EventSource {
           const parser = createSseParser();
           const decoder = new TextDecoder();
           for await (const chunk of response.body) {
-            const events: Envelope[] = [];
+            let events: Envelope[] = [];
             let gap = false;
+            let checkpoint: string | undefined;
+            let before: { events: Envelope[]; cursor: string } | undefined;
             for (const item of parser.push(decoder.decode(chunk, { stream: true }))) {
               const taken = take(item);
               const idSk = taken.id ? skOf(taken.id) : undefined;
+              if (taken.gap && taken.id && idSk) {
+                // Frame order matters: what arrived before the gap does not use its checkpoint.
+                if (events.length > 0 || before) {
+                  before = { events: [...(before?.events ?? []), ...events], cursor: sk };
+                  events = [];
+                }
+                checkpoint = taken.id;
+              }
               if (taken.id && idSk) {
                 lastId = taken.id;
                 sk = idSk;
@@ -99,7 +110,11 @@ export function sseSource(ctx: SseContext, options: SseOptions): EventSource {
               if (taken.event) events.push(taken.event);
               gap ||= taken.gap;
             }
-            yield { page: { events, cursor: sk, gap } };
+            yield {
+              page: { events, cursor: sk, gap },
+              ...(checkpoint ? { checkpoint } : {}),
+              ...(before ? { before } : {}),
+            };
           }
           throw new Error("serve closed the stream");
         } catch (error) {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { gatedSleep, openStream, startDaemon, until } from "../test-helpers/serve.ts";
+import { gatedSleep, startDaemon, until } from "../test-helpers/serve.ts";
 import { page, watchHarness } from "../test-helpers/watch.ts";
-import { decodeCursor, encodeCursor } from "../watch/cursor.ts";
+import { encodeCursor } from "../watch/cursor.ts";
 import { writeCursor } from "../watch/store.ts";
 import { serve } from "./serve.ts";
 
@@ -50,19 +50,6 @@ describe("serve http surface and guards", () => {
     await expect(serve(["--owner", "o", "--port", port], h.ctx)).rejects.toThrow("EADDRINUSE");
     expect(await serve(["--help"], h.ctx)).toBe(0);
     expect(h.out[0]).toContain("Trust model");
-    d.h.abort();
-    await d.done;
-  });
-
-  it("sends a gap with the upstream cursor when nothing is buffered yet", async () => {
-    const d = await startDaemon([page([], "s0")]);
-    await d.polled(1);
-    const stale = await openStream(
-      `${d.url}/events?after=${encodeCursor({ sk: "x", seen: ["gone"] })}`,
-    );
-    await until(() => stale.messages().length === 1);
-    const data = JSON.parse((stale.messages()[0] as { data: string }).data) as { cursor: string };
-    expect(decodeCursor(data.cursor).sk).toBe("s0");
     d.h.abort();
     await d.done;
   });

@@ -58,7 +58,7 @@ export class Hub {
     }
   }
 
-  gap(cursor: string): void {
+  gap(cursor?: string): void {
     const frame = gapFrame(cursor);
     for (const client of this.clients) this.send(client, frame);
   }
