@@ -151,7 +151,9 @@ export async function waitForEvents(options: WaitForEventsOptions): Promise<Wait
       if ("uncovered" in result) {
         uncovered.push(...result.owners.map((name) => ({ owner: name, error: result.uncovered })));
       } else if ("error" in result) {
-        errors.set(result.owner ?? "", result.error);
+        const key = result.owner ?? "";
+        errors.delete(key); // Re-insert so the newest error is last.
+        errors.set(key, result.error);
         if (matched.length > 0) return finish(false, false);
         if (elapsed >= timeoutMs) throw result.error;
       } else {
