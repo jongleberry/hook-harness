@@ -92,7 +92,15 @@ describe("build output", () => {
         "});",
         "const ids = async (): Promise<string[]> => (await page).events.map((e: Envelope) => e.id);",
         'const batches = pollEvents({ url: "u", token: "t", owner: "o", on: ["ejection"] });',
-        "export { batches, ids, OutOfScopeError };",
+        'import { resolveSource, waitForEvents } from "hook-harness/client";',
+        'import type { EventSourceConfig, WaitResult } from "hook-harness/client";',
+        "const waited = async (): Promise<WaitResult> => {",
+        "  const source: EventSourceConfig = await resolveSource();",
+        '  return waitForEvents({ source, owner: ["o"], settleMs: 0, payload: false });',
+        "};",
+        "const stale = (result: WaitResult) =>",
+        "  result.uncovered.map((u) => `${u.owner}: ${u.error.message}`);",
+        "export { batches, ids, OutOfScopeError, waited, stale };",
       ].join("\n"),
     );
     const tsc = join(root, "node_modules/.bin/tsc");
@@ -105,7 +113,7 @@ describe("build output", () => {
     const { stdout } = await run("node", ["--input-type=module", "-e", script], { cwd: app });
     expect(stdout.trim()).toBe(
       "AuthError,BadRequestError,InvalidCursorError,NotLoggedInError,OutOfScopeError,RelayError,UnauthorizedError," +
-        "fetchEventsPage,pollEvents,pollPages,resolveClient",
+        "fetchEventsPage,pollEvents,pollPages,resolveClient,resolveSource,waitForEvents",
     );
     await rm(app, { recursive: true });
   }, 60_000);

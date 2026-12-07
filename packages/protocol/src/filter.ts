@@ -19,6 +19,18 @@ export function associationAtLeast(actual: string | null, minimum: string): bool
   return actualRank <= minimumRank;
 }
 
+/** GitHub owner and repo names are case-insensitive. */
+function sameRepo(expected: string | string[] | undefined, actual: string | null): boolean {
+  if (expected === undefined) return true;
+  if (actual === null) return false;
+  // Filters arrive as untrusted JSON (a `serve` query): a non-string value matches nothing.
+  const wanted = [expected]
+    .flat()
+    .filter((repo): repo is string => typeof repo === "string")
+    .map((repo) => repo.toLowerCase());
+  return wanted.includes(actual.toLowerCase());
+}
+
 function oneOf<T>(expected: T | T[] | undefined, actual: T | null): boolean {
   if (expected === undefined) return true;
   if (actual === null) return false;
@@ -55,7 +67,7 @@ export function matches(envelope: Envelope, filter: EventFilter): boolean {
     if (!envelope.prs.some((pr) => wanted.includes(pr))) return false;
   }
   return (
-    oneOf(filter.repo, envelope.repo) &&
+    sameRepo(filter.repo, envelope.repo) &&
     oneOf(filter.event, envelope.event) &&
     oneOf(filter.action, envelope.action) &&
     oneOf(filter.reason, envelope.reason) &&

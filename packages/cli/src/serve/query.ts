@@ -1,7 +1,8 @@
 import type { EventFilter } from "@hook-harness/protocol";
 
 import type { Values } from "../args.ts";
-import { buildFilters, STRING_FIELDS, withRepos } from "../watch/flags.ts";
+import { withRepos } from "../client/repos.ts";
+import { buildFilters, STRING_FIELDS } from "../watch/flags.ts";
 
 const REPEATED = [...STRING_FIELDS, "on", "pr"];
 

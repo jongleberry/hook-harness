@@ -16,10 +16,13 @@ import {
   eventsUrl,
   fetchEventsPage,
   queryFilters,
+  relayFilters,
   type Connection,
   type EventsQuery,
 } from "./events.ts";
 import { merge } from "./merge.ts";
+import { pollServe } from "./serve.ts";
+import type { EventSourceConfig } from "./source.ts";
 
 /** One poll: a page, or the error it hit (retried after a backoff). */
 export type PageResult = { page: EventsPage } | { error: Error };
@@ -37,13 +40,14 @@ export interface PollPagesOptions extends Connection, EventsQuery {
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
 
-const defaultSleep = (ms: number, signal: AbortSignal): Promise<void> =>
+export const defaultSleep = (ms: number, signal: AbortSignal): Promise<void> =>
   setTimeout(ms, undefined, { signal }).catch(() => undefined);
 
 /**
  * Polls `GET /events` until `signal` aborts. A page that was cut short (`more`) is followed up at
  * once; other failures are yielded and retried with capped exponential backoff. `AuthError` and
- * `BadRequestError` throw, since retrying cannot help.
+ * `BadRequestError` throw, since retrying cannot help. The exception is a 400 to a request that
+ * carried `filters`: that request is retried without them, and they are not sent again.
  * Pages are as the relay sent them: see `pollEvents` for deduplicated, filtered events.
  */
 export async function* pollPages(options: PollPagesOptions): AsyncGenerator<PageResult> {
@@ -52,11 +56,24 @@ export async function* pollPages(options: PollPagesOptions): AsyncGenerator<Page
   eventsUrl(options.url); // Throws now rather than being retried as a request failure.
   let after = options.after;
   let failures = 0;
+  let sendFilters = true;
+  // The relay's filters only narrow a page; callers filter locally too, so dropping them is safe.
+  const fetchPage = async (after: string): Promise<EventsPage> => {
+    const query = { ...options, after, limit };
+    try {
+      return await fetchEventsPage(sendFilters ? query : { ...query, filters: [], on: [] });
+    } catch (error) {
+      const carried = sendFilters && relayFilters(queryFilters(options)) !== undefined;
+      if (!(error instanceof BadRequestError) || !carried) throw error;
+      sendFilters = false;
+      return fetchEventsPage({ ...query, filters: [], on: [] });
+    }
+  };
   while (!signal.aborted) {
     let wait: number | undefined;
     let result: PageResult;
     try {
-      const page = await fetchEventsPage({ ...options, after, limit });
+      const page = await fetchPage(after);
       failures = 0;
       after = page.cursor;
       result = { page };
@@ -84,6 +101,16 @@ export interface PollEventsOptions extends Omit<PollPagesOptions, "after" | "own
   since?: Date;
 }
 
+/** `pollEvents` reading a relay or a `serve` through a source. */
+export interface PollEventsSourceOptions extends Omit<
+  PollEventsOptions,
+  "url" | "token" | "owner"
+> {
+  source: EventSourceConfig;
+  /** Required for a relay source; a `serve` is already scoped. */
+  owner?: string | string[];
+}
+
 /** One owner's poll: its new matching events and the cursor to resume every owner from. */
 export type EventsBatch = { owner: string } & (
   | {
@@ -109,7 +136,25 @@ async function* tagged(
  * to send. Yields a batch for every poll, empty or not, naming the owner it came from; with
  * several owners, `cursor` covers them all. Throws `InvalidCursorError` for a bad `after` and `TypeError` for an unknown preset.
  */
-export async function* pollEvents(options: PollEventsOptions): AsyncGenerator<EventsBatch> {
+export function pollEvents(options: PollEventsOptions): AsyncGenerator<EventsBatch>;
+/**
+ * With a `source`: `kind: "relay"` is the same as passing its `url` and `token`. `kind: "serve"`
+ * reads the `serve` SSE stream, resuming from `after` (a single-owner cursor only: a `serve` has
+ * one position, so a multi-owner cursor throws `InvalidCursorError`); batches name the first
+ * `owner` given, or "" for none, and `AuthError` from `serve` throws.
+ */
+export function pollEvents(options: PollEventsSourceOptions): AsyncGenerator<EventsBatch>;
+export function pollEvents(
+  options: PollEventsOptions | PollEventsSourceOptions,
+): AsyncGenerator<EventsBatch> {
+  if (!("source" in options)) return pollRelay(options);
+  const { source, ...rest } = options;
+  if (source.kind === "serve")
+    return pollServe(source, { ...rest, sleep: rest.sleep ?? defaultSleep });
+  return pollRelay({ ...rest, url: source.url, token: source.token, owner: rest.owner ?? [] });
+}
+
+async function* pollRelay(options: PollEventsOptions): AsyncGenerator<EventsBatch> {
   const filters = queryFilters(options);
   const owners = [...new Set([options.owner].flat().map((owner) => owner.toLowerCase()))];
   if (owners.length === 0) throw new TypeError("owner is required");

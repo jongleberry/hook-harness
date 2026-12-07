@@ -1,11 +1,18 @@
 import type { Envelope, EventFilter } from "@hook-harness/protocol";
 
-import type { Ctx } from "../types.ts";
 import { decodeCursor, encodeCursor } from "./cursor.ts";
 import { createSseParser, type SseItem } from "./sse-parser.ts";
 import { AuthError } from "../client/errors.ts";
 import { backoffMs } from "../client/events.ts";
 import type { EventSource, PollResult } from "./types.ts";
+
+/** What the stream needs from its caller; the CLI's `Ctx` satisfies it. */
+export interface SseContext {
+  fetch: typeof fetch;
+  signal: AbortSignal;
+  /** Resolves after `ms`, or early when `signal` aborts. */
+  sleep(ms: number, signal: AbortSignal): Promise<void>;
+}
 
 export interface SseOptions {
   /** Base URL of a running `hook-harness serve`. */
@@ -52,7 +59,7 @@ function take(item: SseItem): Taken {
  * pages so `wait` can still observe its timeout. A dropped stream is an error result, retried
  * with the relay's backoff and resumed from the last `id` received.
  */
-export function sseSource(ctx: Ctx, options: SseOptions): EventSource {
+export function sseSource(ctx: SseContext, options: SseOptions): EventSource {
   return {
     // `start` is sent as `Last-Event-ID` on the first connect.
     async *poll(start): AsyncGenerator<PollResult> {
