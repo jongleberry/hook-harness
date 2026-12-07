@@ -85,17 +85,25 @@ export function decodeCursor(text: string): Cursor {
 }
 
 /**
- * The single-position cursor a `serve` gap's `checkpoint` names, or `cursor` when there is none
- * or it cannot be read. Apply it before `advance` so events after the gap still move it on.
+ * The position a `serve` gap frame's id names. Only the bounded form `serve` sends counts: one
+ * position with at most one delivery id. A multi-owner relay cursor or an unreadable id is
+ * refused, so it can never grow the cursor a client resumes from.
+ */
+export function gapPosition(id: string): Position | undefined {
+  try {
+    const { sk, seen, owners } = decodeCursor(id);
+    return owners || seen.length > 1 ? undefined : { sk, seen };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The cursor a `serve` gap's `checkpoint` names, or `cursor` when there is none or it is not
+ * the bounded form. Apply it before `advance` so events after the gap still move it on.
  */
 export function resume(cursor: Cursor, checkpoint?: string): Cursor {
-  if (!checkpoint) return cursor;
-  try {
-    const { sk, seen } = decodeCursor(checkpoint);
-    return { sk, seen };
-  } catch {
-    return cursor;
-  }
+  return (checkpoint && gapPosition(checkpoint)) || cursor;
 }
 
 function step(position: Position, page: EventsPage): { fresh: Envelope[]; next: Position } {

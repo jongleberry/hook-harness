@@ -11,6 +11,10 @@ import { waitForEvents } from "./wait.ts";
 
 const serve: EventSourceConfig = { kind: "serve", url: "http://127.0.0.1:7391", token: "" };
 const T0 = Date.parse("2026-11-09T00:00:00Z");
+const serveOptions = (fetch: typeof globalThis.fetch) => {
+  const clock = virtualClock();
+  return { source: serve, fetch, sleep: clock.sleep, now: clock.now };
+};
 
 /**
  * Owner A is busy and owner B is quiet, so every buffered id carries B's old sort key (the
@@ -64,13 +68,64 @@ describe("resuming a serve gap with several owners", () => {
   });
 });
 
+describe("a live gap", () => {
+  const start = encodeCursor({ sk: String(T0 + 500), seen: [] });
+
+  it("does not hide the page's events when the gap frame arrives in the same chunk", async () => {
+    const buffer = new RingBuffer({ maxEvents: 10, maxAgeMs: 60_000, floorMs: T0 });
+    buffer.push(ev("e1", 1), "s1", T0);
+    const head = buffer.head!;
+    const entry = buffer.push(ev("e2", 2), "s2", T0);
+    const chunk = gapFrame(head) + envelopeFrame(entry);
+    const fetch = scripted(() => sse(chunk)).fetch;
+    const result = await waitForEvents({ ...serveOptions(fetch), after: start, settleMs: 0 });
+    expect(result).toMatchObject({ gap: true });
+    expect(result.events.map((event) => event.id)).toEqual(["e2"]);
+  });
+
+  it("delivers the events after a gap-only chunk when the client reconnects", async () => {
+    const buffer = new RingBuffer({ maxEvents: 10, maxAgeMs: 60_000, floorMs: T0 });
+    buffer.push(ev("e1", 1), "s1", T0);
+    const gapped = await waitForEvents({
+      ...serveOptions(scripted(() => sse(gapFrame(buffer.head))).fetch),
+      after: start,
+      settleMs: 0,
+    });
+    expect(gapped).toMatchObject({ gap: true, events: [] });
+    buffer.push(ev("e2", 2), "s2", T0);
+    const replay = scripted((_url, call) => {
+      const after = decodeCursor(replay.calls[call - 1]!.headers["last-event-id"]!);
+      return sse(...buffer.replay(after).entries.map((entry) => envelopeFrame(entry)));
+    });
+    const resumed = await waitForEvents({
+      ...serveOptions(replay.fetch),
+      after: gapped.cursor,
+      settleMs: 0,
+    });
+    expect(resumed.events.map((event) => event.id)).toEqual(["e2"]);
+  });
+
+  it("keeps the client's cursor when the buffer was empty and the gap has no id", async () => {
+    const fetch = scripted(() => sse(gapFrame())).fetch;
+    const result = await waitForEvents({ ...serveOptions(fetch), after: start, settleMs: 0 });
+    expect(result).toMatchObject({ gap: true, events: [] });
+    expect(decodeCursor(result.cursor)).toEqual(decodeCursor(start));
+  });
+});
+
 describe("resume", () => {
-  it("keeps the cursor without a readable checkpoint, and drops owners from one", () => {
+  it("keeps the cursor unless the checkpoint is the bounded single-position form", () => {
     const cursor = { sk: "a", seen: ["x"] };
     expect(resume(cursor)).toBe(cursor);
     expect(resume(cursor, "not-a-cursor")).toBe(cursor);
     const owners = { o: { sk: "1", seen: ["a"] }, p: { sk: "2", seen: ["b"] } };
-    const multi = encodeCursor({ sk: "1", seen: ["a", "b"], owners });
-    expect(resume(cursor, multi)).toEqual({ sk: "1", seen: ["a", "b"] });
+    expect(resume(cursor, encodeCursor({ sk: "1", seen: ["a", "b"], owners }))).toBe(cursor);
+    const long = encodeCursor({ sk: "1", seen: ["a", "b"] });
+    expect(resume(cursor, long)).toBe(cursor);
+    expect(resume(cursor, encodeCursor({ sk: "1", seen: ["a"] }))).toEqual({
+      sk: "1",
+      seen: ["a"],
+    });
+    expect(resume(cursor, encodeCursor({ sk: "1", seen: [] }))).toEqual({ sk: "1", seen: [] });
   });
 });

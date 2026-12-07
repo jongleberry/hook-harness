@@ -45,7 +45,9 @@ export async function pollUpstream(
     const step = advance(upstream.cursor, result.page, result.owner);
     upstream.cursor = step.next;
     health.cursor = encodeCursor(step.next);
-    if (result.page.gap) hub.gap(health.cursor);
+    // The buffer head before this page's events: a bounded id, not the relay's dedup history,
+    // and one that leaves this page's events after it for a client resuming from it.
+    if (result.page.gap) hub.gap(buffer.head);
     for (const event of step.fresh) {
       // With several owners the summary (earliest) sort key, so time-based replay never skips.
       hub.publish(buffer.push(event, step.next.sk, now.getTime()));

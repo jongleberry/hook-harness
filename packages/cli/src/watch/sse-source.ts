@@ -1,6 +1,6 @@
 import type { Envelope, EventFilter } from "@hook-harness/protocol";
 
-import { decodeCursor, encodeCursor } from "./cursor.ts";
+import { decodeCursor, encodeCursor, gapPosition } from "./cursor.ts";
 import { createSseParser, type SseItem } from "./sse-parser.ts";
 import { AuthError } from "../client/errors.ts";
 import { backoffMs } from "../client/events.ts";
@@ -49,7 +49,8 @@ function take(item: SseItem): Taken {
     return { id: item.id, event: JSON.parse(item.data) as Envelope, gap: false };
   }
   if (item.event === "gap") {
-    return { id: (JSON.parse(item.data) as { cursor?: string }).cursor, gap: true };
+    const { cursor } = JSON.parse(item.data) as { cursor?: string };
+    return { id: cursor && gapPosition(cursor) ? cursor : undefined, gap: true };
   }
   return { id: undefined, gap: false };
 }
