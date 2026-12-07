@@ -45,6 +45,17 @@ describe("matches", () => {
     expect(matches(dequeued, {})).toBe(true);
   });
 
+  it("matches repo case-insensitively, and only repo", () => {
+    const mixed = emptyEnvelope({ ...base, repo: "Acme/API", event: "push" });
+    expect(matches(mixed, { repo: "acme/api" })).toBe(true);
+    expect(matches(mixed, { repo: ["x/y", "ACME/Api"] })).toBe(true);
+    expect(matches(mixed, { repo: "acme/web" })).toBe(false);
+    expect(
+      matches(emptyEnvelope({ ...base, event: "push", repo: null }), { repo: "acme/api" }),
+    ).toBe(false);
+    expect(matches(mixed, { event: "PUSH" })).toBe(false);
+  });
+
   it("matches scalar and array fields", () => {
     expect(
       matches(dequeued, {

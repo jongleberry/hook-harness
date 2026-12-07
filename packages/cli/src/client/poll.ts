@@ -149,7 +149,8 @@ export function pollEvents(
 ): AsyncGenerator<EventsBatch> {
   if (!("source" in options)) return pollRelay(options);
   const { source, ...rest } = options;
-  if (source.kind === "serve") return pollServe(source, { sleep: defaultSleep, ...rest });
+  if (source.kind === "serve")
+    return pollServe(source, { ...rest, sleep: rest.sleep ?? defaultSleep });
   return pollRelay({ ...rest, url: source.url, token: source.token, owner: rest.owner ?? [] });
 }
 

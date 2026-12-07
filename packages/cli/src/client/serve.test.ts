@@ -42,6 +42,12 @@ describe("waitForEvents on a serve", () => {
     expect(call.headers.authorization).toBeUndefined();
   });
 
+  it("matches repos case-insensitively against the envelope", async () => {
+    const { options } = setup([sse(frame("a", "s1", { repo: "Acme/API" }))]);
+    const result = await waitForEvents({ ...options, settleMs: 0, repos: ["acme/api"] });
+    expect(result.events.map((event) => event.id)).toEqual(["a"]);
+  });
+
   it("retries a dropped connection and times out on heartbeats alone", async () => {
     const recovered = setup([new Response("", { status: 500 }), sse(frame("a", "s1"))]);
     const found = await waitForEvents({ ...recovered.options, settleMs: 0, owner: "o" });
