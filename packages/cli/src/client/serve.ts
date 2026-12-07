@@ -1,6 +1,6 @@
 import { matches, type Envelope, type EventFilter, type EventsPage } from "@hook-harness/protocol";
 
-import { advance, encodeCursor, resume, type Cursor } from "../watch/cursor.ts";
+import { encodeCursor, follow, type Cursor } from "../watch/cursor.ts";
 import { sseSource } from "../watch/sse-source.ts";
 import type { PollResult } from "../watch/types.ts";
 import { checkSource, type EventSourceConfig } from "./source.ts";
@@ -46,12 +46,10 @@ export function serveStream(
 /** The page's events not delivered before that match `filters` (all when there are none). */
 export function accept(
   cursor: Cursor,
-  page: EventsPage,
+  result: { page: EventsPage; checkpoint?: string; owner?: string },
   filters: EventFilter[],
-  owner?: string,
-  checkpoint?: string,
 ): { events: Envelope[]; cursor: Cursor } {
-  const step = advance(resume(cursor, checkpoint), page, owner);
+  const step = follow(cursor, result);
   const events = step.fresh.filter(
     (event) => filters.length === 0 || filters.some((filter) => matches(event, filter)),
   );
@@ -75,7 +73,7 @@ export async function* pollServe(
         yield { owner, error: result.error };
         continue;
       }
-      const next = accept(cursor, result.page, filters, undefined, result.checkpoint);
+      const next = accept(cursor, result, filters);
       cursor = next.cursor;
       yield { owner, events: next.events, cursor: encodeCursor(cursor), gap: result.page.gap };
     }

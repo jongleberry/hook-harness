@@ -1,6 +1,6 @@
 import { COMMON_HELP, parse } from "../args.ts";
 import type { Command } from "../types.ts";
-import { advance, encodeCursor } from "../watch/cursor.ts";
+import { encodeCursor, follow } from "../watch/cursor.ts";
 import { LOGIN_HELP, WATCH_FLAGS, WATCH_SPEC } from "../watch/flags.ts";
 import { matchesAny, openSession } from "../watch/session.ts";
 
@@ -31,7 +31,7 @@ export const tail: Command = async (args, ctx) => {
       ctx.err(`warning: ${result.error.message}; retrying`);
       continue;
     }
-    const step = advance(cursor, result.page, result.owner);
+    const step = follow(cursor, result);
     cursor = step.next;
     const encoded = encodeCursor(cursor);
     if (result.page.gap) {

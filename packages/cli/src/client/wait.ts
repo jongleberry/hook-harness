@@ -169,7 +169,7 @@ export async function waitForEvents(options: WaitForEventsOptions): Promise<Wait
         if (elapsed >= timeoutMs) throw result.error;
       } else {
         errors.delete(result.owner ?? "");
-        const taken = accept(cursor, result.page, filters, result.owner, result.checkpoint);
+        const taken = accept(cursor, result, filters);
         cursor = taken.cursor;
         matched.push(...taken.events);
         if (result.page.gap) return finish(true, false);

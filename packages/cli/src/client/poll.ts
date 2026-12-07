@@ -176,6 +176,7 @@ async function* pollRelay(options: PollEventsOptions): AsyncGenerator<EventsBatc
         yield result;
         continue;
       }
+      // Relay pages only: a relay has no gap checkpoint (that is a `serve` frame), so no `follow`.
       const step = advance(cursor, result.page, result.owner);
       cursor = step.next;
       const events = step.fresh.filter(

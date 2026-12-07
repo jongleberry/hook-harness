@@ -4,8 +4,9 @@ import { tail } from "../commands/tail.ts";
 import { wait } from "../commands/wait.ts";
 import { harness } from "../test-helpers/ctx.ts";
 import { ev } from "../test-helpers/watch.ts";
-import { encodeCursor } from "./cursor.ts";
-import { writeCursor } from "./store.ts";
+import { RingBuffer } from "../serve/buffer.ts";
+import { decodeCursor, encodeCursor } from "./cursor.ts";
+import { readCursor, writeCursor } from "./store.ts";
 
 const frame = (id: string, sk: string, over = {}) =>
   `id: ${encodeCursor({ sk, seen: [id] })}\nevent: envelope\ndata: ${JSON.stringify(ev(id, 1, over))}\n\n`;
@@ -107,6 +108,22 @@ describe("wait/tail --source", () => {
     expect(calls[0]!.headers.authorization).toBe("Bearer tok");
     expect(calls[1]!.headers["last-event-id"]).toBe(encodeCursor({ sk: "s1", seen: ["a"] }));
     expect(calls[2]!.headers["last-event-id"]).toBe(gapId);
+  });
+
+  it("tail saves and prints a serve gap's checkpoint, which a resume treats as no gap", async () => {
+    const checkpoint = encodeCursor({ sk: "9000", seen: ["newest"] });
+    const gap = `event: gap\ndata: ${JSON.stringify({ cursor: checkpoint })}\n\n`;
+    const { h } = await sourced([sse(gap)], () => queueMicrotask(() => h.abort()));
+    h.ctx.env.HOOK_HARNESS_SOURCE = "http://localhost:7391";
+    const args = ["--after", encodeCursor({ sk: "old", seen: [] }), "--cursor", "t"];
+    expect(await tail(args, h.ctx)).toBe(0);
+    expect(JSON.parse(h.out[0]!)).toEqual({ gap: true, cursor: checkpoint });
+    const saved = decodeCursor((await readCursor(h.ctx.env, "t"))!);
+    expect(saved).toEqual({ sk: "9000", seen: ["newest"] });
+    // A buffer whose floor is past the sort key still resumes by the delivery id.
+    const buffer = new RingBuffer({ maxEvents: 3, maxAgeMs: 60_000, floorMs: 10_000 });
+    buffer.push(ev("newest", 1), "9000", 0);
+    expect(buffer.replay(saved).gap).toBe(false);
   });
 
   it("fails fast on 401 and rejects bad source URLs", async () => {

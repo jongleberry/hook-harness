@@ -136,3 +136,15 @@ export function advance(
   const { fresh, next } = step(position, page);
   return { fresh, next: combine({ ...cursor.owners, [owner!]: next }) };
 }
+
+/**
+ * `advance` for a poll result: applies a `serve` gap's checkpoint first, so the cursor a caller
+ * saves or returns never re-reports the gap. Every caller that advances on a source's result
+ * that can come from a `serve` uses this.
+ */
+export function follow(
+  cursor: Cursor,
+  result: { page: EventsPage; checkpoint?: string; owner?: string },
+): { fresh: Envelope[]; next: Cursor } {
+  return advance(resume(cursor, result.checkpoint), result.page, result.owner);
+}

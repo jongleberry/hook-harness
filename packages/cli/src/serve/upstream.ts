@@ -42,6 +42,7 @@ export async function pollUpstream(
       continue;
     }
     health.lastError = null;
+    // `serve` polls the relay only, never another `serve`, so no gap checkpoint: no `follow`.
     const step = advance(upstream.cursor, result.page, result.owner);
     upstream.cursor = step.next;
     health.cursor = encodeCursor(step.next);

@@ -1,7 +1,7 @@
 import type { Envelope } from "@hook-harness/protocol";
 
 import type { Ctx } from "../types.ts";
-import { advance, resume, type Cursor } from "./cursor.ts";
+import { follow, type Cursor } from "./cursor.ts";
 import { matchesAny, type Session } from "./session.ts";
 
 export interface Collected {
@@ -50,7 +50,7 @@ export async function collect(
       if (elapsed() >= session.timeoutMs) throw result.error;
       continue;
     }
-    const step = advance(resume(cursor, result.checkpoint), result.page, result.owner);
+    const step = follow(cursor, result);
     cursor = step.next;
     matched.push(...step.fresh.filter((event) => matchesAny(session.filters, event)));
     if (result.page.gap) return finish({ gap: true });
