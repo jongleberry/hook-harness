@@ -41,6 +41,13 @@ interface WaitCommon extends Omit<WaitQuery, "sleep"> {
   /** Resolves after `ms`, or early when `signal` aborts. Must not reject. */
   sleep?: WaitQuery["sleep"];
   now?: () => Date;
+  /**
+   * Called once per transient poll error (a 5xx or network failure that will be retried), with
+   * the owner whose poll failed, or `undefined` for a `serve`. Not called for a 401/403 (see
+   * `uncovered`) or an error that throws. Aborting `signal` from here rejects the wait with
+   * `signal.reason`; throwing from here rejects it with that error.
+   */
+  onError?: (error: Error, owner: string | undefined) => void;
 }
 
 export type WaitForEventsOptions = WaitCommon &
@@ -73,7 +80,8 @@ export interface WaitResult {
  * for one owner stops that owner only and lists it in `uncovered`; with every owner uncovered it
  * resolves at once. Transient errors are retried until the timeout, when the last one throws.
  * `BadRequestError`, `InvalidCursorError`, `TypeError` (bad URL or preset, no owner) throw, and
- * so does aborting `signal` (its reason), discarding what was collected.
+ * so does aborting `signal` (its reason), discarding what was collected, and so does `onError`
+ * throwing (its error).
  */
 export async function waitForEvents(options: WaitForEventsOptions): Promise<WaitResult> {
   const {
@@ -88,6 +96,7 @@ export async function waitForEvents(options: WaitForEventsOptions): Promise<Wait
     now = () => new Date(),
     signal: outer,
     sleep = defaultSleep,
+    onError,
     ...rest
   } = options as Loose;
   const source = given ?? { kind: "relay" as const, url: url!, token: token! };
@@ -154,6 +163,8 @@ export async function waitForEvents(options: WaitForEventsOptions): Promise<Wait
         const key = result.owner ?? "";
         errors.delete(key); // Re-insert so the newest error is last.
         errors.set(key, result.error);
+        onError?.(result.error, result.owner);
+        outer?.throwIfAborted();
         if (matched.length > 0) return finish(false, false);
         if (elapsed >= timeoutMs) throw result.error;
       } else {
