@@ -56,6 +56,12 @@ describe("matches", () => {
     expect(matches(mixed, { event: "PUSH" })).toBe(false);
   });
 
+  it("matches nothing, rather than throwing, for a non-string repo from untrusted JSON", () => {
+    const mixed = emptyEnvelope({ ...base, repo: "Acme/API", event: "push" });
+    expect(matches(mixed, { repo: 42 as never })).toBe(false);
+    expect(matches(mixed, { repo: [null, "acme/api"] as never })).toBe(true);
+  });
+
   it("matches scalar and array fields", () => {
     expect(
       matches(dequeued, {

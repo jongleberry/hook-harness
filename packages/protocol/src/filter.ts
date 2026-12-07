@@ -23,7 +23,11 @@ export function associationAtLeast(actual: string | null, minimum: string): bool
 function sameRepo(expected: string | string[] | undefined, actual: string | null): boolean {
   if (expected === undefined) return true;
   if (actual === null) return false;
-  const wanted = [expected].flat().map((repo) => repo.toLowerCase());
+  // Filters arrive as untrusted JSON (a `serve` query): a non-string value matches nothing.
+  const wanted = [expected]
+    .flat()
+    .filter((repo): repo is string => typeof repo === "string")
+    .map((repo) => repo.toLowerCase());
   return wanted.includes(actual.toLowerCase());
 }
 

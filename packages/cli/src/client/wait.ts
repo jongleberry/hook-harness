@@ -101,7 +101,9 @@ export async function waitForEvents(options: WaitForEventsOptions): Promise<Wait
   let settleAt: number | undefined;
   const matched: Envelope[] = [];
   const uncovered: WaitResult["uncovered"] = [];
-  let lastError: Error | undefined;
+  // Each owner's latest transient failure, cleared by that owner's next page.
+  const errors = new Map<string, Error>();
+  const lastError = (): Error | undefined => [...errors.values()].at(-1);
   const stop = new AbortController();
   const signal = AbortSignal.any([stop.signal, ...(outer ? [outer] : [])]);
   // Wakes at the deadline, and at the end of the settle window, rather than a poll later.
@@ -137,11 +139,10 @@ export async function waitForEvents(options: WaitForEventsOptions): Promise<Wait
         if (outer?.aborted) resolve("aborted");
         outer?.addEventListener("abort", () => resolve("aborted"), { signal: wake.signal });
       });
-      const step = await Promise.race([next, deadline, aborted]);
-      wake.abort();
+      const step = await Promise.race([next, deadline, aborted]).finally(() => wake.abort());
       if (step === "aborted") break;
       if (step === "deadline") {
-        if (matched.length === 0 && lastError) throw lastError;
+        if (matched.length === 0 && lastError()) throw lastError();
         return finish(false, matched.length === 0);
       }
       if (step.done) break;
@@ -150,18 +151,22 @@ export async function waitForEvents(options: WaitForEventsOptions): Promise<Wait
       if ("uncovered" in result) {
         uncovered.push(...result.owners.map((name) => ({ owner: name, error: result.uncovered })));
       } else if ("error" in result) {
-        lastError = result.error;
+        errors.set(result.owner ?? "", result.error);
         if (matched.length > 0) return finish(false, false);
-        if (elapsed >= timeoutMs) throw lastError;
+        if (elapsed >= timeoutMs) throw result.error;
       } else {
-        lastError = undefined;
+        errors.delete(result.owner ?? "");
         const taken = accept(cursor, result.page, filters, result.owner);
         cursor = taken.cursor;
         matched.push(...taken.events);
         if (result.page.gap) return finish(true, false);
         if (matched.length > 0) settleAt ??= now().getTime() + settleMs;
         if (settleAt !== undefined && now().getTime() >= settleAt) return finish(false, false);
-        if (matched.length === 0 && elapsed >= timeoutMs) return finish(false, true);
+        if (matched.length === 0 && elapsed >= timeoutMs) {
+          // Another owner still failing: report it, as the deadline would.
+          if (lastError()) throw lastError();
+          return finish(false, true);
+        }
       }
     }
   } finally {

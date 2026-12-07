@@ -72,4 +72,15 @@ describe("waitForEvents while every poll is blocked", () => {
     const waiting = waitForEvents({ ...options, ...slow, fetch: failing, timeoutMs: 30 });
     await expect(waiting).rejects.toThrow();
   });
+
+  it("throws one owner's failure at the deadline though another owner's polls succeed", async () => {
+    const byOwner: typeof fetch = async (input) => {
+      const owner = new URL(String(input)).searchParams.get("owner");
+      if (owner === "a") return new Response("", { status: 503 });
+      return Response.json({ events: [], cursor: "1", gap: false });
+    };
+    const options = { ...base, url: "https://relay.example", token: "t", owner: ["a", "b"] };
+    const waiting = waitForEvents({ ...options, fetch: byOwner, timeoutMs: 30 });
+    await expect(waiting).rejects.toThrow("503");
+  });
 });
