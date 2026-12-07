@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { RingBuffer } from "../serve/buffer.ts";
 import { envelopeFrame, gapFrame } from "../serve/frames.ts";
-import { scripted, sse, virtualClock } from "../test-helpers/client.ts";
+import { frame, scripted, sse, virtualClock } from "../test-helpers/client.ts";
 import { ev } from "../test-helpers/watch.ts";
 import { decodeCursor, encodeCursor, resume } from "../watch/cursor.ts";
 import { pollEvents } from "./poll.ts";
@@ -103,6 +103,25 @@ describe("a live gap", () => {
       settleMs: 0,
     });
     expect(resumed.events.map((event) => event.id)).toEqual(["e2"]);
+  });
+
+  it("delivers events on both sides of a gap frame in one chunk, resuming after the last", async () => {
+    const gap = gapFrame(encodeCursor({ sk: "s2", seen: ["e2"] }));
+    const chunk = frame("e2", "s2") + gap + frame("e3", "s3");
+    const fetch = scripted(() => sse(chunk)).fetch;
+    const result = await waitForEvents({ ...serveOptions(fetch), after: start, settleMs: 0 });
+    expect(result).toMatchObject({ gap: true, timedOut: false });
+    expect(result.events.map((event) => event.id)).toEqual(["e2", "e3"]);
+    expect(decodeCursor(result.cursor)).toEqual({ sk: "s3", seen: ["e3"] });
+  });
+
+  it("delivers the events that came before a gap frame at the end of a chunk", async () => {
+    const head = encodeCursor({ sk: "s9", seen: ["head"] });
+    const fetch = scripted(() => sse(frame("e1", "s1") + gapFrame(head))).fetch;
+    const result = await waitForEvents({ ...serveOptions(fetch), after: start, settleMs: 0 });
+    expect(result).toMatchObject({ gap: true });
+    expect(result.events.map((event) => event.id)).toEqual(["e1"]);
+    expect(decodeCursor(result.cursor)).toEqual({ sk: "s9", seen: ["head"] });
   });
 
   it("keeps the client's cursor when the buffer was empty and the gap has no id", async () => {

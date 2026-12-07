@@ -1,6 +1,7 @@
 import type { Envelope, EventsPage } from "@hook-harness/protocol";
 
 import { InvalidCursorError } from "../client/errors.ts";
+import type { GapInfo } from "./types.ts";
 
 /** One relay stream's resume point: sort key plus delivery IDs inside the relay's overlap. */
 export interface Position {
@@ -144,7 +145,13 @@ export function advance(
  */
 export function follow(
   cursor: Cursor,
-  result: { page: EventsPage; checkpoint?: string; owner?: string },
+  result: { page: EventsPage; owner?: string } & GapInfo,
 ): { fresh: Envelope[]; next: Cursor } {
-  return advance(resume(cursor, result.checkpoint), result.page, result.owner);
+  const { before, checkpoint, page, owner } = result;
+  // Events that came before the gap frame are advanced against the cursor as it was.
+  const early = before
+    ? advance(cursor, { events: before.events, cursor: before.cursor, gap: false }, owner)
+    : undefined;
+  const step = advance(resume(early?.next ?? cursor, checkpoint), page, owner);
+  return { fresh: [...(early?.fresh ?? []), ...step.fresh], next: step.next };
 }

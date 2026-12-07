@@ -88,21 +88,33 @@ export function sseSource(ctx: SseContext, options: SseOptions): EventSource {
           const parser = createSseParser();
           const decoder = new TextDecoder();
           for await (const chunk of response.body) {
-            const events: Envelope[] = [];
+            let events: Envelope[] = [];
             let gap = false;
             let checkpoint: string | undefined;
+            let before: { events: Envelope[]; cursor: string } | undefined;
             for (const item of parser.push(decoder.decode(chunk, { stream: true }))) {
               const taken = take(item);
               const idSk = taken.id ? skOf(taken.id) : undefined;
+              if (taken.gap && taken.id && idSk) {
+                // Frame order matters: what arrived before the gap does not use its checkpoint.
+                if (events.length > 0 || before) {
+                  before = { events: [...(before?.events ?? []), ...events], cursor: sk };
+                  events = [];
+                }
+                checkpoint = taken.id;
+              }
               if (taken.id && idSk) {
                 lastId = taken.id;
                 sk = idSk;
               }
               if (taken.event) events.push(taken.event);
-              if (taken.gap && taken.id && idSk) checkpoint = taken.id;
               gap ||= taken.gap;
             }
-            yield { page: { events, cursor: sk, gap }, ...(checkpoint ? { checkpoint } : {}) };
+            yield {
+              page: { events, cursor: sk, gap },
+              ...(checkpoint ? { checkpoint } : {}),
+              ...(before ? { before } : {}),
+            };
           }
           throw new Error("serve closed the stream");
         } catch (error) {

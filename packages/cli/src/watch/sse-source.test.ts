@@ -110,6 +110,21 @@ describe("wait/tail --source", () => {
     expect(calls[2]!.headers["last-event-id"]).toBe(gapId);
   });
 
+  it("wait delivers events before and after a gap frame in one chunk", async () => {
+    const id = encodeCursor({ sk: "s2", seen: ["a"] });
+    const gap = `event: gap\ndata: ${JSON.stringify({ cursor: id })}\n\n`;
+    const { h } = await sourced([sse(frame("a", "s2") + gap + frame("b", "s3"))]);
+    expect(await wait(["--source", "http://127.0.0.1:7391", "--settle", "0s"], h.ctx)).toBe(0);
+    const result = JSON.parse(h.out[0]!) as {
+      events: Array<{ id: string }>;
+      gap: boolean;
+      cursor: string;
+    };
+    expect(result.events.map((event) => event.id)).toEqual(["a", "b"]);
+    expect(result.gap).toBe(true);
+    expect(decodeCursor(result.cursor)).toEqual({ sk: "s3", seen: ["b"] });
+  });
+
   it("tail saves and prints a serve gap's checkpoint, which a resume treats as no gap", async () => {
     const checkpoint = encodeCursor({ sk: "9000", seen: ["newest"] });
     const gap = `event: gap\ndata: ${JSON.stringify({ cursor: checkpoint })}\n\n`;

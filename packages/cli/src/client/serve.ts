@@ -2,7 +2,7 @@ import { matches, type Envelope, type EventFilter, type EventsPage } from "@hook
 
 import { encodeCursor, follow, type Cursor } from "../watch/cursor.ts";
 import { sseSource } from "../watch/sse-source.ts";
-import type { PollResult } from "../watch/types.ts";
+import type { GapInfo, PollResult } from "../watch/types.ts";
 import { checkSource, type EventSourceConfig } from "./source.ts";
 import { queryFilters } from "./events.ts";
 import type { EventsBatch } from "./poll.ts";
@@ -46,7 +46,7 @@ export function serveStream(
 /** The page's events not delivered before that match `filters` (all when there are none). */
 export function accept(
   cursor: Cursor,
-  result: { page: EventsPage; checkpoint?: string; owner?: string },
+  result: { page: EventsPage; owner?: string } & GapInfo,
   filters: EventFilter[],
 ): { events: Envelope[]; cursor: Cursor } {
   const step = follow(cursor, result);

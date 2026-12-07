@@ -1,5 +1,6 @@
 import { setTimeout } from "node:timers/promises";
 
+import type { GapInfo } from "../watch/types.ts";
 import { matches, type Envelope, type EventsPage } from "@hook-harness/protocol";
 
 import {
@@ -25,7 +26,7 @@ import { pollServe } from "./serve.ts";
 import type { EventSourceConfig } from "./source.ts";
 
 /** One poll: a page, or the error it hit (retried after a backoff). */
-export type PageResult = { page: EventsPage; checkpoint?: string } | { error: Error };
+export type PageResult = ({ page: EventsPage } & GapInfo) | { error: Error };
 
 export interface PollPagesOptions extends Connection, EventsQuery {
   /** Relay cursor (or epoch ms) to start after. */
