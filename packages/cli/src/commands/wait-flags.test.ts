@@ -141,3 +141,11 @@ describe("wait argument errors", () => {
     );
   });
 });
+
+describe("job filter", () => {
+  it("keeps commas inside a job name and repeats for several jobs", () => {
+    expect(buildFilters({ job: ["test (ubuntu, 20)", "lint"] })).toEqual([
+      { job: ["test (ubuntu, 20)", "lint"] },
+    ]);
+  });
+});

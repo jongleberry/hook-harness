@@ -55,7 +55,7 @@ Filters (one filter from these flags; events matching ANY filter are kept; none 
                            status:<context> (that commit status, e.g. from CircleCI, finished)
   --event --action --reason --conclusion --branch --workflow --command --sender --label
   --reviewer --sha --ref --app --environment --tag --job --context --pr
-                           Repeatable or comma lists
+                           Repeatable or comma lists (--job is repeatable only: names hold commas)
   --min-association <a>    Minimum author association, e.g. MEMBER. Every comment is stored, so
                            filter with --command /plan etc. GitHub reports private org members as
                            CONTRIBUTOR/NONE: use this carefully or verify membership via the API.
@@ -133,7 +133,8 @@ function parseJsonFilter(text: string): EventFilter {
 export function buildFilters(values: Values): EventFilter[] {
   const flagFilter: Record<string, unknown> = {};
   for (const key of STRING_FIELDS) {
-    const found = list(values, key);
+    // Matrix job names contain commas, e.g. `test (ubuntu, 20)`: repeat --job, never comma-list it.
+    const found = key === "job" ? raw(values, key) : list(values, key);
     if (found.length > 0) flagFilter[key] = found;
   }
   const prs = list(values, "pr").map((pr) => {
