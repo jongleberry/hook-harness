@@ -12,7 +12,7 @@ export const eventFilter = z
     reason: strings.optional().describe("pull_request.dequeued reason, e.g. CI_FAILURE"),
     conclusion: strings.optional().describe("e.g. failure, success"),
     branch: strings.optional().describe("PR base branch for PR events, else head branch"),
-    workflow: strings.optional().describe("workflow name for workflow_run"),
+    workflow: strings.optional().describe("workflow name for workflow_run and workflow_job"),
     command: strings.optional().describe("lowercased slash command of a comment, e.g. /shepherd"),
     pr: z.union([z.number().int(), z.array(z.number().int())]).optional(),
     minAssociation: z.string().optional().describe("minimum author association, e.g. MEMBER"),
@@ -26,6 +26,7 @@ export const eventFilter = z
     ignoreApps: z.array(z.string()).optional().describe("App slugs whose check suites never match"),
     environment: strings.optional().describe("deployment environment, e.g. production"),
     tag: strings.optional().describe("release tag, e.g. v1.2.0"),
+    job: strings.optional().describe("job name for workflow_job, e.g. test (ubuntu)"),
     context: strings.optional().describe("commit status context, e.g. ci/circleci: build"),
   })
   .describe("Each field matches when the envelope value equals it or is one of the array values.");

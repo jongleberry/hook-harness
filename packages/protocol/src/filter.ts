@@ -82,6 +82,7 @@ export function matches(envelope: Envelope, filter: EventFilter): boolean {
     oneOf(filter.app, envelope.app ?? null) &&
     oneOf(filter.environment, envelope.environment ?? null) &&
     oneOf(filter.tag, envelope.tag ?? null) &&
+    oneOf(filter.job, envelope.job ?? null) &&
     oneOf(filter.context, envelope.context ?? null) &&
     (filter.ref === undefined ||
       oneOf(filter.ref, envelope.headRef) ||

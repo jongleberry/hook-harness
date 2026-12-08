@@ -20,6 +20,7 @@ export const WATCH_SPEC = {
   app: { type: "string", multiple: true },
   environment: { type: "string", multiple: true },
   tag: { type: "string", multiple: true },
+  job: { type: "string", multiple: true },
   context: { type: "string", multiple: true },
   on: { type: "string", multiple: true },
   pr: { type: "string", multiple: true },
@@ -53,7 +54,7 @@ Filters (one filter from these flags; events matching ANY filter are kept; none 
                            release[:<tag>] (a release was published),
                            status:<context> (that commit status, e.g. from CircleCI, finished)
   --event --action --reason --conclusion --branch --workflow --command --sender --label
-  --reviewer --sha --ref --app --environment --tag --context --pr
+  --reviewer --sha --ref --app --environment --tag --job --context --pr
                            Repeatable or comma lists
   --min-association <a>    Minimum author association, e.g. MEMBER. Every comment is stored, so
                            filter with --command /plan etc. GitHub reports private org members as
@@ -105,6 +106,7 @@ export const STRING_FIELDS = [
   "app",
   "environment",
   "tag",
+  "job",
   "context",
 ];
 

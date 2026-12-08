@@ -128,4 +128,30 @@ describe("matches", () => {
     expect(matches(suite, { ignoreApps: ["github-actions"] })).toBe(true);
     expect(matches(push, { ignoreApps: ["codecov"] })).toBe(true);
   });
+
+  it("matches workflow_job events on conclusion, branch, job and workflow", () => {
+    const job = emptyEnvelope({
+      ...base,
+      event: "workflow_job",
+      action: "completed",
+      conclusion: "failure",
+      headRef: "main",
+      workflow: "CI",
+      job: "test (ubuntu)",
+    });
+    expect(
+      matches(job, {
+        event: "workflow_job",
+        action: "completed",
+        conclusion: ["failure", "cancelled"],
+        branch: "main",
+        workflow: "CI",
+        job: "test (ubuntu)",
+      }),
+    ).toBe(true);
+    expect(matches(job, { job: ["build"] })).toBe(false);
+    expect(matches(emptyEnvelope({ ...base, event: "push" }), { job: "test (ubuntu)" })).toBe(
+      false,
+    );
+  });
 });

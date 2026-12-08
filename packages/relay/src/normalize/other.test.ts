@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ctx, fixture } from "../test-helpers/fixture.ts";
 import type { Payload } from "../types.ts";
 import { mergeGroup, push } from "./branch.ts";
-import { checkSuite, status, workflowRun } from "./checks.ts";
+import { checkSuite, status, workflowJob, workflowRun } from "./checks.ts";
 import { normalizers } from "./index.ts";
 
 describe("checks", () => {
@@ -35,6 +35,32 @@ describe("checks", () => {
       url: "https://github.com/o/r/actions/runs/9001",
     });
     expect(JSON.stringify(envelope)).not.toContain("SECRET");
+  });
+
+  it("normalizes a completed workflow job", () => {
+    const envelope = workflowJob(fixture("workflow_job.completed"), ctx);
+    expect(envelope).toMatchObject({
+      event: "workflow_job",
+      action: "completed",
+      job: "test (ubuntu)",
+      workflow: "CI",
+      runId: 9001,
+      runAttempt: 2,
+      conclusion: "failure",
+      headRef: "main",
+      headSha: "abc123",
+      url: "https://github.com/o/r/actions/runs/9001/job/4242",
+    });
+    expect(JSON.stringify(envelope)).not.toContain("SECRET");
+  });
+
+  it("stores an in-progress workflow job without a conclusion", () => {
+    const queued = fixture("workflow_job.completed", (p) => {
+      p.action = "queued";
+      p.workflow_job.conclusion = null;
+      p.workflow_job.workflow_name = null;
+    });
+    expect(workflowJob(queued, ctx)).toMatchObject({ conclusion: null, workflow: null });
   });
 
   it("collects PR numbers from a workflow run", () => {
@@ -139,6 +165,7 @@ describe("normalizers", () => {
       "push",
       "release",
       "status",
+      "workflow_job",
       "workflow_run",
     ]);
     expect(normalizers.get("constructor")).toBeUndefined();

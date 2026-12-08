@@ -48,6 +48,10 @@ export interface Envelope {
   environment?: string | null;
   /** Release tag (`release`), e.g. `v1.2.0`. */
   tag?: string | null;
+  /** Job name for `workflow_job`, e.g. `test (ubuntu)`. Attacker-influenced on forks. */
+  job?: string | null;
+  /** Attempt number of the run a `workflow_job` belongs to; 1 for the first try. */
+  runAttempt?: number | null;
   /** Commit status context (`status`), e.g. `ci/circleci: build`. */
   context?: string | null;
   /** Webhook payload with dropped keys removed. Untrusted text: titles, bodies, comments. */
@@ -90,6 +94,8 @@ export interface EventFilter {
   environment?: string | string[];
   /** Release tag(s), e.g. `v1.2.0`. */
   tag?: string | string[];
+  /** Job name(s) for `workflow_job`, e.g. `test (ubuntu)`. */
+  job?: string | string[];
   /** Commit status context(s), e.g. `ci/circleci: build`. */
   context?: string | string[];
 }

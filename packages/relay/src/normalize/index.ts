@@ -1,6 +1,6 @@
 import type { Normalizer } from "../types.ts";
 import { mergeGroup, push } from "./branch.ts";
-import { checkSuite, status, workflowRun } from "./checks.ts";
+import { checkSuite, status, workflowJob, workflowRun } from "./checks.ts";
 import { commitComment, issueComment, issues } from "./comment.ts";
 import { generic } from "./common.ts";
 import { deployment, deploymentStatus, release } from "./delivery.ts";
@@ -22,6 +22,7 @@ export const normalizers = new Map<string, Normalizer>([
   ["commit_comment", commitComment],
   ["check_suite", checkSuite],
   ["workflow_run", workflowRun],
+  ["workflow_job", workflowJob],
   ["status", status],
   ["merge_group", mergeGroup],
   ["push", push],
