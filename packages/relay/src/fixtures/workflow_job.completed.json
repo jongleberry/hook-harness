@@ -1,0 +1,21 @@
+{
+  "action": "completed",
+  "workflow_job": {
+    "id": 4242,
+    "run_id": 9001,
+    "run_attempt": 2,
+    "workflow_name": "CI",
+    "name": "test (ubuntu)",
+    "conclusion": "failure",
+    "head_branch": "main",
+    "head_sha": "abc123",
+    "html_url": "https://github.com/o/r/actions/runs/9001/job/4242",
+    "steps": [{ "name": "SECRET STEP" }]
+  },
+  "repository": {
+    "full_name": "o/r",
+    "html_url": "https://github.com/o/r",
+    "default_branch": "main"
+  },
+  "sender": { "login": "github-actions[bot]", "type": "Bot" }
+}

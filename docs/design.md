@@ -92,6 +92,7 @@ Each event has a small envelope for filtering, plus the webhook payload:
   "workflow": null,
   "workflowId": null,
   "runId": null,
+  "job": "...", // workflow_job only: job name; with runAttempt (number); omitted elsewhere
   "command": null, // lowercased first token of a comment/review body if it looks like /plan
   "commentId": null,
   "sender": { "login": "...", "type": "User" }, // who triggered the delivery
@@ -104,7 +105,7 @@ Each event has a small envelope for filtering, plus the webhook payload:
 
 **Which events are stored:** every event and action the GitHub App subscribes to.
 
-- Events with dedicated normalizers get extra envelope fields: `pull_request`, review events, `issue_comment`, `issues`, `commit_comment`, `check_suite`, `workflow_run`, `status`, `merge_group`, and `push` on any ref.
+- Events with dedicated normalizers get extra envelope fields: `pull_request`, review events, `issue_comment`, `issues`, `commit_comment`, `check_suite`, `workflow_run`, `workflow_job`, `status`, `merge_group`, and `push` on any ref.
 - Any other event gets `event`, `action`, `owner`, `repo` and `sender`, and the details stay in `payload`.
 - Events are partitioned by `owner`: the repo owner, else the organization, else the installation account.
 - Owner-level events (no repository):
@@ -125,7 +126,7 @@ Each event has a small envelope for filtering, plus the webhook payload:
 - Stored gzipped next to the envelope, minus `installation` (always) and the keys in `PayloadDrop` (default `repository,organization`).
 - Payloads over `PayloadMaxBytes` (default 1 MB of JSON) or over 350 KB gzipped are left out with `payloadOmitted: "too_large"`.
 - `GET /events?payload=0` skips them (`payloadOmitted: "not_requested"`).
-- Payload text, and attacker-influenced envelope strings (`headRef`, `workflow`, `sender.login`), are untrusted input.
+- Payload text, and attacker-influenced envelope strings (`headRef`, `workflow`, `job`, `sender.login`), are untrusted input.
 
 ## Local fan-out (`serve`)
 
@@ -153,7 +154,7 @@ Deployment state lives in `~/.config/hook-harness/deployments/<stack>.json`.
 - `tail` streams NDJSON.
 - Filters:
   - Flags form one filter, and each repeatable `--filter '<EventFilter JSON>'` is another. Filters are OR'd.
-  - A filter can match on `event`, `action`, `repo`, `branch`, `command`, `reason`, `conclusion`, `pr`, `minAssociation` and `ignoreSenders`.
+  - A filter can match on `event`, `action`, `repo`, `branch`, `command`, `reason`, `conclusion`, `workflow`, `job`, `pr`, `minAssociation` and `ignoreSenders`.
 - Cursors:
   - `--after <cursor>` is stateless and caller-owned.
   - `--cursor <name>` uses a local state file.

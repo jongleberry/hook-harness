@@ -28,6 +28,21 @@ export const workflowRun: Normalizer = (payload, ctx) => {
   });
 };
 
+/** `workflow_name` is null when the job's workflow has no name. */
+export const workflowJob: Normalizer = (payload, ctx) => {
+  const job = payload.workflow_job;
+  return build("workflow_job", payload, ctx, {
+    headSha: job.head_sha,
+    headRef: job.head_branch,
+    conclusion: job.conclusion,
+    workflow: job.workflow_name,
+    runId: job.run_id,
+    job: job.name,
+    runAttempt: job.run_attempt,
+    url: job.html_url,
+  });
+};
+
 export const status: Normalizer = (payload, ctx) =>
   build("status", payload, ctx, {
     headSha: payload.sha,
