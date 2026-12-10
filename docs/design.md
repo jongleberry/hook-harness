@@ -190,6 +190,7 @@ Repo setup:
 - labeler and actionlint.
 - oxlint (200 lines per file) and oxfmt.
 - CI runs on `ubuntu-slim`; dependencies are kept at their latest versions.
+- The `skills index` CI job fails when `plugins/hook-harness/skills/index.json` is stale against the skill files. OpenCode loads the skill from that index over raw GitHub URLs. To regenerate it, download ratchet-stack's pinned generator (the commit in the workflow's `skills-index` action ref) to `$TMPDIR`, run `python3 "$TMPDIR/skills_index.py" plugins/hook-harness/skills`, then run `pnpm fmt`. Never commit the generator.
 
 ## Risks
 
