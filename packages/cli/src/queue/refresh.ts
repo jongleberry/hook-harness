@@ -29,6 +29,7 @@ async function catchUp(
   ctx: Ctx,
 ): Promise<void> {
   const { owner } = partition;
+  const started = ctx.now().getTime();
   for (;;) {
     const page = await fetchEventsPage({
       ...client,
@@ -45,8 +46,16 @@ async function catchUp(
     if (page.more && page.cursor === partition.cursor)
       throw new Error("relay cursor did not advance");
     for (const event of page.events) apply(partition, event, since);
-    partition.cursor = page.cursor;
-    if (!page.more) break;
+    const cursor = page.cursor.replace(/!$/, "");
+    if (!page.more) {
+      // Idle partitions return an old key. Checkpoint only through the start
+      // of this successful scan, retaining the relay overlap on the next read.
+      partition.cursor = Number.parseInt(cursor, 10) < started ? String(started) : cursor;
+      break;
+    }
+    // The relay's scan cap can fall inside the overlap. Skip overlap for
+    // every continuation so the scan cannot rewind to the same cap again.
+    partition.cursor = cursor + "!";
   }
   // Keep terminal states across overlap replays and late deliveries. Active jobs live until completion.
   const cutoff = ctx.now().getTime() - 10 * 60_000;

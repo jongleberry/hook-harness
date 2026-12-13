@@ -56,7 +56,7 @@ hook-harness queue --owner acme,acme-labs --watch --interval 15s
 hook-harness queue --owner acme,acme-labs --json
 ```
 
-Each refresh reads the relay directly, drains every owner's pages and prints one row per owner plus a total. Running means `in_progress` and queued means `queued`. Jobs waiting for approval contribute to neither column. The command makes no GitHub API calls. It keeps job states and cursors together under the [state directory](docs/design.md#cli) in `queue/`, separately for each login and set of owners. It never changes a wait or tail cursor.
+Each refresh reads the relay directly, drains every owner's pages and prints one row per owner plus a total. Running means `in_progress` and queued means `queued`. Jobs waiting for approval contribute to neither column. The command makes no GitHub API calls. It keeps job states and cursors together under the [state directory](docs/design.md#cli) in `queue/`, separately for each login and set of owners. It never changes a wait or tail cursor. Each refresh takes an exclusive lock. If a second writer encounters an existing `.lock` directory, retry between refreshes. After a crash, remove the empty lock directory named in the error only after confirming the writer has stopped.
 
 On first use, **Relay only** covers the past 30 minutes. Jobs already active before that window can be missing. Use `--since 2h` to replace the cache with a longer replay within the relay's 24-hour retention. A gap or a failed owner stops the command without publishing partial counts.
 

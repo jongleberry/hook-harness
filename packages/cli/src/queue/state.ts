@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rmdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 
@@ -92,8 +92,19 @@ export async function loadQueue(
 
 /** A cursor and its jobs commit together, only after every partition caught up. */
 export async function saveQueue(path: string, state: QueueState): Promise<void> {
-  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const temp = path + "." + randomUUID();
   await writeFile(temp, JSON.stringify(state), { mode: 0o600, flag: "wx" });
   await rename(temp, path);
+}
+
+/** Acquire per refresh so another process can reconcile while a watcher sleeps. */
+export async function withQueueLock<T>(path: string, work: () => Promise<T>): Promise<T> {
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+  const lock = path + ".lock";
+  await mkdir(lock, { mode: 0o700 });
+  try {
+    return await work();
+  } finally {
+    await rmdir(lock);
+  }
 }

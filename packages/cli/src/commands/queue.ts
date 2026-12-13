@@ -2,7 +2,7 @@ import { parse, str, UsageError } from "../args.ts";
 import { resolveClient } from "../client/config.ts";
 import { parseDuration, parseSince } from "../duration.ts";
 import { refresh } from "../queue/refresh.ts";
-import { loadQueue, queuePath, saveQueue } from "../queue/state.ts";
+import { loadQueue, queuePath, saveQueue, withQueueLock } from "../queue/state.ts";
 import type { Command } from "../types.ts";
 import { ownerList } from "../watch/session.ts";
 
@@ -59,10 +59,13 @@ export const queue: Command = async (args, ctx) => {
   let snapshot = seed;
   do {
     // Another command may have reconciled this owner set while the watcher slept.
-    const state = await loadQueue(path, owners, ctx.now().getTime(), start, snapshot);
-    state.owners.sort((a, b) => owners.indexOf(a.owner) - owners.indexOf(b.owner));
-    const result = await refresh(state, client, ctx);
-    await saveQueue(path, state);
+    const result = await withQueueLock(path, async () => {
+      const state = await loadQueue(path, owners, ctx.now().getTime(), start, snapshot);
+      state.owners.sort((a, b) => owners.indexOf(a.owner) - owners.indexOf(b.owner));
+      const counts = await refresh(state, client, ctx);
+      await saveQueue(path, state);
+      return counts;
+    });
     ctx.out(values.json ? JSON.stringify(result) : table(result));
     if (!values.watch) break;
     start = snapshot = undefined;
