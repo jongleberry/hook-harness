@@ -47,7 +47,7 @@ describe("waitForEvents on a relay", () => {
     const result = await waitForEvents({ ...options, settleMs: 0 });
     expect(ids(result)).toEqual(["a"]);
     expect(result).toMatchObject({ gap: false, timedOut: false, uncovered: [] });
-    expect(decodeCursor(result.cursor)).toEqual({ sk: "c1", seen: ["a"] });
+    expect(decodeCursor(result.cursor)).toMatchObject({ sk: "c1", seen: ["a"] });
     expect(relay.calls[0]!.headers.authorization).toBe("Bearer hh_t");
   });
 
@@ -59,7 +59,7 @@ describe("waitForEvents on a relay", () => {
     ]);
     const result = await waitForEvents({ ...options, settleMs: 8000 });
     expect(ids(result)).toEqual(["a", "b"]);
-    expect(clock.sleeps).toEqual([5000, 3000]);
+    expect(clock.sleeps).toEqual([5000, 2000, 1000]);
   });
 
   it("times out with the advanced cursor and does not sleep past the deadline", async () => {

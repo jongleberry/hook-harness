@@ -53,7 +53,7 @@ describe("wait_for_events", () => {
     const body = jsonOf(result);
     expect(body).toMatchObject({ events: [{ id: "a" }], gap: false, timedOut: false });
     expect(result.structuredContent).toEqual(body);
-    expect(decodeCursor(body.cursor as string)).toEqual({ sk: "sk-a", seen: ["a"] });
+    expect(decodeCursor(body.cursor as string)).toMatchObject({ sk: "sk-a", seen: ["a"] });
 
     const url = h.calls.urls[0]!;
     expect(url.searchParams.get("owner")).toBe("o");
@@ -65,7 +65,7 @@ describe("wait_for_events", () => {
   it("settles for 5s by default and settle_seconds overrides it", async () => {
     const h = await start([page([ev("a", 1)], "s1"), page([ev("b", 2)], "s2")]);
     const result = jsonOf(await h.call("wait_for_events", { owner: "o" }));
-    expect(h.calls.times).toEqual([START, START + 5000]);
+    expect(h.calls.times).toEqual([START, START + 4000, START + 5000]);
     expect(result.events).toHaveLength(2);
 
     const h2 = await start([page([ev("a", 1)], "s1"), page([ev("b", 2)], "s2")]);
@@ -179,7 +179,7 @@ describe("get_events", () => {
     expect(body).toMatchObject({ events: [{ id: "a" }], gap: true });
     expect(body).not.toHaveProperty("timedOut");
     expect(result.structuredContent).toEqual(body);
-    expect(decodeCursor(body.cursor as string)).toEqual({ sk: "s1", seen: ["a", "b"] });
+    expect(decodeCursor(body.cursor as string)).toMatchObject({ sk: "s1", seen: ["a", "b"] });
     expect(h.calls.urls).toHaveLength(1);
     expect(h.clock.ms).toBe(START);
   });

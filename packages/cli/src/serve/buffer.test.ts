@@ -34,9 +34,19 @@ describe("RingBuffer", () => {
     for (const n of [1, 2, 3, 4]) buffer.push(ev(`e${n}`, n), `sk${n}`, T0 + n);
     expect(buffer.size).toBe(3);
     expect(buffer.entries[0]!.event.id).toBe("e2");
-    expect(decodeCursor(buffer.head!)).toEqual({ sk: "sk4", seen: ["e4"] });
+    expect(decodeCursor(buffer.head!)).toEqual({ sk: "sk4", seen: ["e4"], times: [T0 + 4000] });
     expect(buffer.replay({ sk: String(T0 + 500), seen: [] }).gap).toBe(true);
     expect(buffer.replay({ sk: String(T0 + 2000), seen: [] }).gap).toBe(false);
+  });
+
+  it("resumes from the original receipt even with a later redelivery", () => {
+    const buffer = make();
+    const first = buffer.push(ev("d", 1), "page", T0);
+    const other = buffer.push(ev("other", 2), "page", T0);
+    const last = buffer.push(ev("d", 3), "page", T0);
+    expect(buffer.replay(decodeCursor(first.id)).entries).toEqual([other, last]);
+    expect(buffer.replay(decodeCursor(last.id)).entries).toEqual([]);
+    expect(buffer.replay({ sk: "page", seen: ["d"] }).entries).toEqual([other, last]);
   });
 
   it("evicts by age", () => {

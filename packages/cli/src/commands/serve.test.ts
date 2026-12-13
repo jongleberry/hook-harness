@@ -28,7 +28,11 @@ describe("serve streaming", () => {
     expect(envelopeIds(all)).toEqual(["a", "b"]);
     expect(envelopeIds(pushes)).toEqual(["b"]);
     const first = all.ids()[0]!;
-    expect(decodeCursor(first.id!)).toEqual({ sk: "s1", seen: ["a"] });
+    expect(decodeCursor(first.id!)).toEqual({
+      sk: "s1",
+      seen: ["a"],
+      times: [Date.parse(ev("a", 1).receivedAt)],
+    });
     expect(JSON.parse(first.data)).toMatchObject({ id: "a", event: "pull_request" });
     expect(d.h.err).toEqual([]);
     d.h.abort();

@@ -2,7 +2,7 @@ import type { Envelope, EventFilter } from "@hook-harness/protocol";
 
 import { decodeCursor, encodeCursor, gapPosition } from "./cursor.ts";
 import { createSseParser, type SseItem } from "./sse-parser.ts";
-import { AuthError } from "../client/errors.ts";
+import { AuthError, BadRequestError } from "../client/errors.ts";
 import { backoffMs } from "../client/events.ts";
 import type { EventSource, PollResult } from "./types.ts";
 
@@ -33,7 +33,13 @@ function skOf(text: string): string | undefined {
 
 export function eventsUrl(base: string, filters: EventFilter[]): string {
   const url = new URL("events", base.endsWith("/") ? base : `${base}/`);
-  for (const filter of filters) url.searchParams.append("filter", JSON.stringify(filter));
+  // Keep space for Last-Event-ID and auth under Node's 16 KiB header limit.
+  // Every consumer applies the original filters again after receiving the page.
+  const baseUrl = url.href;
+  for (const filter of filters) {
+    url.searchParams.append("filter", JSON.stringify(filter));
+    if (url.href.length > 8192) return baseUrl;
+  }
   return url.href;
 }
 
@@ -63,24 +69,32 @@ function take(item: SseItem): Taken {
 export function sseSource(ctx: SseContext, options: SseOptions): EventSource {
   return {
     // `start` is sent as `Last-Event-ID` on the first connect.
-    async *poll(start): AsyncGenerator<PollResult> {
+    async *poll(start, _delay, signal = ctx.signal): AsyncGenerator<PollResult> {
       let sk = start.sk;
-      let lastId = encodeCursor(start);
+      // The ring needs only the last delivery. Keep the full history locally for deduplication.
+      let lastId = encodeCursor({
+        sk: start.sk,
+        seen: start.seen.slice(-1),
+        ...(start.times ? { times: start.times.slice(-1) } : {}),
+      });
+      const url = eventsUrl(options.url, options.filters);
       let failures = 0;
-      while (!ctx.signal.aborted) {
+      while (!signal.aborted) {
         try {
           const headers: Record<string, string> = {
             accept: "text/event-stream",
             "last-event-id": lastId,
           };
           if (options.token) headers.authorization = `Bearer ${options.token}`;
-          const response = await ctx.fetch(eventsUrl(options.url, options.filters), {
+          const response = await ctx.fetch(url, {
             headers,
-            signal: ctx.signal,
+            signal,
           });
           if (response.status === 401 || response.status === 403) {
             throw new AuthError(`serve rejected the token (HTTP ${response.status})`);
           }
+          if (response.status === 431)
+            throw new BadRequestError(431, "serve request headers too large (HTTP 431)");
           if (!response.ok || !response.body) {
             throw new Error(`serve returned HTTP ${response.status}`);
           }
@@ -118,11 +132,11 @@ export function sseSource(ctx: SseContext, options: SseOptions): EventSource {
           }
           throw new Error("serve closed the stream");
         } catch (error) {
-          if (ctx.signal.aborted) return;
-          if (error instanceof AuthError) throw error;
+          if (signal.aborted) return;
+          if (error instanceof AuthError || error instanceof BadRequestError) throw error;
           failures += 1;
           yield { error: error as Error };
-          await ctx.sleep(backoffMs(options.intervalMs, failures), ctx.signal);
+          await ctx.sleep(backoffMs(options.intervalMs, failures), signal);
         }
       }
     },

@@ -25,7 +25,7 @@ describe("cursor", () => {
     const old = ev("old", 0);
     const recent = ev("recent", 100);
     const { next } = advance({ sk: "a", seen: [] }, page([old, recent], "b"));
-    expect(next).toEqual({ sk: "b", seen: ["recent"] });
+    expect(next).toMatchObject({ sk: "b", seen: ["recent"] });
 
     const many = Array.from({ length: 1050 }, (_, i) => ev(`e${i}`, 1000));
     const capped = advance({ sk: "a", seen: [] }, page(many, "c")).next.seen;
@@ -54,10 +54,15 @@ describe("multi-owner cursor", () => {
   });
 
   it("advances only the page's owner", () => {
-    const cursor = decodeCursor(raw({ v: 2, owners }));
+    const cursor = decodeCursor(
+      raw({
+        v: 2,
+        owners: { ...owners, a: { sk: Date.parse(ev("x", 1).receivedAt) + "#x", seen: ["x"] } },
+      }),
+    );
     const { fresh, next } = advance(cursor, page([ev("x", 1), ev("z", 2)], "300"), "a");
     expect(fresh.map((event) => event.id)).toEqual(["z"]);
-    expect(next.owners).toEqual({ a: { sk: "300", seen: ["x", "z"] }, b: owners.b });
+    expect(next.owners).toMatchObject({ a: { sk: "300", seen: ["x", "z"] }, b: owners.b });
   });
 
   it("ignores inherited properties as owner names", () => {
@@ -68,7 +73,7 @@ describe("multi-owner cursor", () => {
       constructor: fallback,
     });
     const { next } = advance(cursor, page([ev("q", 1)], "400"), "toString");
-    expect(next).toEqual({ sk: "400", seen: ["q"] });
+    expect(next).toMatchObject({ sk: "400", seen: ["q"] });
   });
 
   it("rejects malformed v2 cursors", () => {

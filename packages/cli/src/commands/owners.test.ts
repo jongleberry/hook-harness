@@ -21,7 +21,7 @@ describe("several owners", () => {
     const result = lastLine(h) as { events: Array<{ id: string; owner: string }>; cursor: string };
     expect(result.events).toEqual([]);
     expect(new Set(afters(h).map(([owner]) => owner))).toEqual(new Set(["a", "b"]));
-    expect(decodeCursor(result.cursor).owners).toEqual({
+    expect(decodeCursor(result.cursor).owners).toMatchObject({
       a: { sk: "sa", seen: ["a1"] },
       b: { sk: "sb", seen: ["b1"] },
     });
@@ -131,7 +131,7 @@ describe("several owners", () => {
     for (let i = 0; i < 100 && (owners?.a?.sk !== "sa" || owners.b?.sk !== "sb"); i += 1) {
       owners = decodeCursor((await health()).upstream.cursor).owners;
     }
-    expect(owners).toEqual({ a: { sk: "sa", seen: ["a1"] }, b: { sk: "sb", seen: ["b1"] } });
+    expect(owners).toMatchObject({ a: { sk: "sa", seen: ["a1"] }, b: { sk: "sb", seen: ["b1"] } });
 
     const from = encodeCursor({ sk: String(Date.parse("2026-11-09T00:00:00Z")), seen: [] });
     const stream = await openStream(`${url}/events?after=${from}`);

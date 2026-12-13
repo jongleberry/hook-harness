@@ -32,5 +32,5 @@ export type PollResult = (
  * the source sleeps its interval.
  */
 export interface EventSource {
-  poll(start: Cursor, delay?: () => number): AsyncGenerator<PollResult>;
+  poll(start: Cursor, delay?: () => number, signal?: AbortSignal): AsyncGenerator<PollResult>;
 }

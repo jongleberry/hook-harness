@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { matches, type Envelope, type EventFilter } from "@hook-harness/protocol";
 
 import { list, str, UsageError, type Values } from "../args.ts";
@@ -45,7 +46,14 @@ export function startFrom(
  */
 async function startCursor(values: Values, ctx: Ctx, name: string): Promise<Cursor> {
   const since = str(values, "since");
-  const encoded = str(values, "after") || (since ? undefined : await readCursor(ctx.env, name));
+  const after = str(values, "after");
+  if (after?.startsWith("@")) {
+    const data = JSON.parse(await readFile(after.slice(1), "utf8")) as { cursor?: unknown } | null;
+    if (typeof data?.cursor !== "string")
+      throw new UsageError("--after file requires a cursor string");
+    return decodeCursor(data.cursor);
+  }
+  const encoded = after || (since ? undefined : await readCursor(ctx.env, name));
   return startFrom(encoded, str(values, "since"), ctx);
 }
 

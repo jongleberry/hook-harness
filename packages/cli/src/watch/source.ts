@@ -22,12 +22,12 @@ export function relaySource(
   limit = 100,
 ): EventSource {
   return {
-    poll: (start, delay): AsyncGenerator<PollResult> =>
+    poll: (start, delay, signal = ctx.signal): AsyncGenerator<PollResult> =>
       pollPages({
         ...client,
         ...query,
         fetch: ctx.fetch,
-        signal: ctx.signal,
+        signal,
         sleep: ctx.sleep,
         after: start.sk,
         limit,

@@ -7,6 +7,8 @@ import type { GapInfo } from "./types.ts";
 export interface Position {
   sk: string;
   seen: string[];
+  /** Receipt epoch ms. Negative values date the migration of legacy IDs with unknown receipt times. */
+  times?: number[];
 }
 
 /**
@@ -40,7 +42,7 @@ export function combine(owners: Record<string, Position>): Cursor {
  */
 export function forOwners(cursor: Cursor, owners: string[], fallback: () => Position): Cursor {
   const pick = (owner: string): Position => {
-    if (!cursor.owners) return { sk: cursor.sk, seen: cursor.seen };
+    if (!cursor.owners) return cursor;
     return Object.hasOwn(cursor.owners, owner) ? cursor.owners[owner]! : fallback();
   };
   if (owners.length === 1) return pick(owners[0]!);
@@ -50,7 +52,7 @@ export function forOwners(cursor: Cursor, owners: string[], fallback: () => Posi
 export function encodeCursor(cursor: Cursor): string {
   const data = cursor.owners
     ? { v: 2, owners: cursor.owners }
-    : { v: 1, sk: cursor.sk, seen: cursor.seen };
+    : { v: 1, sk: cursor.sk, seen: cursor.seen, times: cursor.times };
   return Buffer.from(JSON.stringify(data)).toString("base64url");
 }
 
@@ -61,7 +63,11 @@ function isPosition(value: unknown): value is Position {
     p !== null &&
     typeof p.sk === "string" &&
     Array.isArray(p.seen) &&
-    p.seen.every((id) => typeof id === "string")
+    p.seen.every((id) => typeof id === "string") &&
+    (p.times === undefined ||
+      (Array.isArray(p.times) &&
+        p.times.length === p.seen.length &&
+        p.times.every(Number.isFinite)))
   );
 }
 
@@ -72,7 +78,8 @@ export function decodeCursor(text: string): Cursor {
   } catch {
     data = undefined;
   }
-  if (data?.v === 1 && isPosition(data)) return { sk: data.sk, seen: data.seen };
+  if (data?.v === 1 && isPosition(data))
+    return { sk: data.sk, seen: data.seen, ...(data.times ? { times: data.times } : {}) };
   const owners = data?.v === 2 ? data.owners : undefined;
   if (
     typeof owners === "object" &&
@@ -92,8 +99,8 @@ export function decodeCursor(text: string): Cursor {
  */
 export function gapPosition(id: string): Position | undefined {
   try {
-    const { sk, seen, owners } = decodeCursor(id);
-    return owners || seen.length > 1 ? undefined : { sk, seen };
+    const position = decodeCursor(id);
+    return position.owners || position.seen.length > 1 ? undefined : position;
   } catch {
     return undefined;
   }
@@ -108,16 +115,48 @@ export function resume(cursor: Cursor, checkpoint?: string): Cursor {
 }
 
 function step(position: Position, page: EventsPage): { fresh: Envelope[]; next: Position } {
-  const known = new Set(position.seen);
-  const fresh = page.events.filter((event) => !known.has(event.id));
-  if (page.events.length === 0) return { fresh, next: { sk: page.cursor, seen: position.seen } };
-  const times = page.events.map((event) => Date.parse(event.receivedAt));
-  const newest = Math.max(...times);
-  const seen = page.events
-    .filter((_, index) => times[index]! >= newest - WINDOW_MS)
-    .map((event) => event.id)
+  if (!page.events.length) return { fresh: [], next: { ...position, sk: page.cursor } };
+  // A legacy serve key may be from a quieter owner. Only a key naming this
+  // delivery supplies its receipt time. Age unmatched IDs from migration.
+  const newest = Math.max(...page.events.map((event) => Date.parse(event.receivedAt)));
+  const legacy = new Map<string, number>();
+  const prior = new Map<string, { id: string; time: number }>();
+  position.seen.forEach((id, index) => {
+    const named =
+      Number.isFinite(skMs(position.sk)) &&
+      (position.sk.endsWith("#" + id) || position.sk.endsWith("#" + id + "!"));
+    const time = position.times?.[index] ?? (named ? skMs(position.sk) : undefined);
+    if (time === undefined || time < 0) {
+      legacy.set(id, time === undefined ? newest : -time);
+      return;
+    }
+    prior.set(time + "#" + id, { id, time });
+  });
+  const history = new Map(page.gap ? [] : prior);
+  const fresh: Envelope[] = [];
+
+  for (const event of page.events) {
+    const time = Date.parse(event.receivedAt);
+
+    const id = event.id;
+    const key = time + "#" + id;
+    if (!legacy.delete(id) && !prior.has(key) && !history.has(key)) fresh.push(event);
+    // Keep the latest replay last for SSE resumption.
+    history.delete(key);
+    history.set(key, { id, time });
+  }
+  const pending = page.gap ? [] : [...legacy].map(([id, bound]) => ({ id, time: -bound }));
+  const kept = [...pending, ...history.values()]
+    .filter((item) => Math.abs(item.time) >= newest - WINDOW_MS)
     .slice(-MAX_SEEN);
-  return { fresh, next: { sk: page.cursor, seen } };
+  return {
+    fresh,
+    next: {
+      sk: page.cursor,
+      seen: kept.map((item) => item.id),
+      times: kept.map((item) => item.time),
+    },
+  };
 }
 
 /**
@@ -133,7 +172,7 @@ export function advance(
     owner && cursor.owners && Object.hasOwn(cursor.owners, owner)
       ? cursor.owners[owner]
       : undefined;
-  if (!position) return step(cursor, page);
+  if (!position) return step(cursor.owners ? { sk: cursor.sk, seen: [] } : cursor, page);
   const { fresh, next } = step(position, page);
   return { fresh, next: combine({ ...cursor.owners, [owner!]: next }) };
 }

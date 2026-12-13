@@ -1,13 +1,12 @@
-import { setTimeout } from "node:timers/promises";
-
 import type { Envelope, EventFilter } from "@hook-harness/protocol";
 
 import { encodeCursor } from "../watch/cursor.ts";
+import { collectPages } from "./collect.ts";
 import type { AuthError } from "./errors.ts";
 import { queryFilters } from "./events.ts";
 import { merge } from "./merge.ts";
 import { defaultSleep } from "./poll.ts";
-import { accept, serveFilters } from "./serve.ts";
+import { serveFilters } from "./serve.ts";
 import { checkSource, type EventSourceConfig } from "./source.ts";
 import { startCursor } from "./start.ts";
 import { openPolls } from "./wait-polls.ts";
@@ -104,87 +103,20 @@ export async function waitForEvents(options: WaitForEventsOptions): Promise<Wait
   const owners = [...new Set([owner ?? []].flat().map((name) => name.toLowerCase()))];
   if (source.kind === "relay" && owners.length === 0) throw new TypeError("owner is required");
   const filters = source.kind === "serve" ? serveFilters(rest) : queryFilters(rest);
-  const startedAt = now().getTime();
-  let cursor = startCursor(source.kind === "serve", owners, after, since, now());
-  const ordered = cursor.owners !== undefined;
-  let settleAt: number | undefined;
-  const matched: Envelope[] = [];
-  const uncovered: WaitResult["uncovered"] = [];
-  // Each owner's latest transient failure, cleared by that owner's next page.
-  const errors = new Map<string, Error>();
-  const lastError = (): Error | undefined => [...errors.values()].at(-1);
-  const stop = new AbortController();
-  const signal = AbortSignal.any([stop.signal, ...(outer ? [outer] : [])]);
-  // Wakes at the deadline, and at the end of the settle window, rather than a poll later.
-  const clamped: WaitQuery["sleep"] = (ms, s) => {
-    const limits = [startedAt + timeoutMs, ...(settleAt === undefined ? [] : [settleAt])];
-    return sleep(Math.max(0, Math.min(ms, ...limits.map((at) => at - now().getTime()))), s);
-  };
-  const finish = (gap: boolean, timedOut: boolean): WaitResult => ({
-    // Several owners' polls interleave, so put their events back in time order.
-    events: ordered
-      ? matched.toSorted((a, b) => Date.parse(a.receivedAt) - Date.parse(b.receivedAt))
-      : matched,
-    cursor: encodeCursor(cursor),
-    gap,
-    timedOut,
-    uncovered,
+  const cursor = startCursor(source.kind === "serve", owners, after, since, now());
+  const result = await collectPages({
+    cursor,
+    filters,
+    timeoutMs,
+    settleMs,
+    now,
+    signal: outer,
+    onError,
+    poll(signal, remaining) {
+      const clamped: WaitQuery["sleep"] = (ms, s) => sleep(Math.min(ms, remaining()), s);
+      return merge(openPolls(source, { ...rest, sleep: clamped }, owners, cursor, signal));
+    },
   });
-  const polls = openPolls(source, { ...rest, sleep: clamped }, owners, cursor, signal);
-  const results = merge(polls)[Symbol.asyncIterator]();
-  try {
-    for (;;) {
-      const next = results.next();
-      next.catch(() => undefined); // Lost to the deadline: its rejection is not ours to report.
-      // Independent of the polls, which can all be blocked on I/O (an idle stream, a stalled fetch).
-      const wake = new AbortController();
-      const at = settleAt ?? startedAt + timeoutMs;
-      const delay = Math.max(0, at - now().getTime());
-      // Cancelling the timer rejects it; only the result of the race that cancelled it is read.
-      const deadline = setTimeout(delay, "deadline" as const, { signal: wake.signal }).catch(
-        () => "deadline" as const,
-      );
-      const aborted = new Promise<"aborted">((resolve) => {
-        if (outer?.aborted) resolve("aborted");
-        outer?.addEventListener("abort", () => resolve("aborted"), { signal: wake.signal });
-      });
-      const step = await Promise.race([next, deadline, aborted]).finally(() => wake.abort());
-      if (step === "aborted") break;
-      if (step === "deadline") {
-        if (matched.length === 0 && lastError()) throw lastError();
-        return finish(false, matched.length === 0);
-      }
-      if (step.done) break;
-      const result = step.value;
-      const elapsed = now().getTime() - startedAt;
-      if ("uncovered" in result) {
-        uncovered.push(...result.owners.map((name) => ({ owner: name, error: result.uncovered })));
-      } else if ("error" in result) {
-        const key = result.owner ?? "";
-        errors.delete(key); // Re-insert so the newest error is last.
-        errors.set(key, result.error);
-        onError?.(result.error, result.owner);
-        outer?.throwIfAborted();
-        if (matched.length > 0) return finish(false, false);
-        if (elapsed >= timeoutMs) throw result.error;
-      } else {
-        errors.delete(result.owner ?? "");
-        const taken = accept(cursor, result, filters);
-        cursor = taken.cursor;
-        matched.push(...taken.events);
-        if (result.page.gap) return finish(true, false);
-        if (matched.length > 0) settleAt ??= now().getTime() + settleMs;
-        if (settleAt !== undefined && now().getTime() >= settleAt) return finish(false, false);
-        if (matched.length === 0 && elapsed >= timeoutMs) {
-          // Another owner still failing: report it, as the deadline would.
-          if (lastError()) throw lastError();
-          return finish(false, true);
-        }
-      }
-    }
-  } finally {
-    stop.abort();
-  }
   outer?.throwIfAborted();
-  return finish(false, false);
+  return { ...result, cursor: encodeCursor(result.cursor) };
 }
