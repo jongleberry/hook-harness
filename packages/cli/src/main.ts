@@ -4,6 +4,7 @@ import { NotLoggedInError } from "./client/errors.ts";
 import { deploy, update } from "./commands/deploy.ts";
 import { login } from "./commands/login.ts";
 import { mcp } from "./mcp/command.ts";
+import { queue } from "./commands/queue.ts";
 import { serve } from "./commands/serve.ts";
 import { status } from "./commands/status.ts";
 import { tail } from "./commands/tail.ts";
@@ -22,6 +23,7 @@ export const builtinCommands: Record<string, Command> = {
   login,
   wait,
   tail,
+  queue,
   mcp,
   serve,
 };
@@ -37,6 +39,7 @@ Commands:
   login       Save the relay URL and token for wait/tail
   wait        Block until matching events arrive, print one JSON object (primary interface)
   tail        Stream matching events as NDJSON (primary interface)
+  queue       Count running and queued Actions jobs by owner
   serve       Local daemon: poll once, fan events out over SSE (wait/tail --source)
   mcp         Stdio MCP server with wait_for_events / get_events tools
   version     Print the CLI version (--json for {"version": ...}; also --version, -V)

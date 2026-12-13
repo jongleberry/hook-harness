@@ -35,7 +35,7 @@ Set all of these to **Read-only**. Leave everything else as **No access**.
 
 | Permission      | Needed for                                                                                                                     |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Actions         | `workflow_run`                                                                                                                 |
+| Actions         | `workflow_run`, `workflow_job`                                                                                                 |
 | Checks          | `check_suite`                                                                                                                  |
 | Commit statuses | `status`                                                                                                                       |
 | Contents        | `push`, `commit_comment`, `release`                                                                                            |
@@ -64,6 +64,7 @@ An event checkbox only appears once you grant the matching permission above.
 - Push
 - Release
 - Status
+- Workflow job (required for `hook-harness queue`)
 - Workflow run
 
 The relay stores every event and action the App sends; this subscription list is the only filter, and agents filter the rest. Each extra event costs a Lambda invocation and a DynamoDB write, so only subscribe to events an agent will use. Events without an owning account (e.g. Security advisory, which comes from the global advisory database) are dropped.

@@ -2,7 +2,7 @@
 
 Pull-based GitHub webhook relay for coding agents. Part of [ratchet-stack](https://github.com/jongleberry/ratchet-stack).
 
-A GitHub App pushes webhooks to a small AWS Lambda + DynamoDB table (1-day TTL), and agents pull matching events through the CLI (`wait`, `tail`, `serve`) or the MCP server (`wait_for_events`, `get_events`) using a cursor they own.
+A GitHub App pushes webhooks to a small AWS Lambda + DynamoDB table (1-day TTL), and agents pull matching events through the CLI (`wait`, `tail`, `queue`, `serve`) or the MCP server (`wait_for_events`, `get_events`) using a cursor they own.
 
 ```text
 GitHub App webhook -> Lambda -> DynamoDB (1-day TTL) <- agent (wait / tail / mcp / serve)
@@ -45,6 +45,22 @@ hook-harness wait --owner acme --on ejection,main-failure,dependabot-pr,/shepher
 - **Custom filters:** combine field flags (`--event`, `--action`, `--branch`, `--command`, `--label`, `--pr`, `--min-association`, etc.) or pass repeatable `--filter '<json>'` objects. Run `hook-harness wait --help` for all flags.
 - **Multiple owners:** `--owner acme,acme-labs` polls each owner under one cursor (the token's repo scope must cover every owner).
 - **Provenance:** `authorAssociation` and `author` come from the webhook. Private org members appear as `CONTRIBUTOR` or `NONE`, so verify membership via the GitHub API before privileged actions (see [docs/github-app.md](docs/github-app.md#notes-for-agents)).
+
+## Actions queue
+
+Count individual GitHub-hosted and self-hosted jobs across organizations. Subscribe the [GitHub App](docs/github-app.md) to **Workflow job** and use a relay token covering the repositories you want to count.
+
+```sh
+hook-harness queue --owner acme,acme-labs
+hook-harness queue --owner acme,acme-labs --watch --interval 15s
+hook-harness queue --owner acme,acme-labs --json
+```
+
+Each refresh reads the relay directly, drains every owner's pages and prints one row per owner plus a total. Running means `in_progress` and queued means `queued`. Jobs waiting for approval contribute to neither column. The command makes no GitHub API calls. It keeps job states and cursors together under the [state directory](docs/design.md#cli) in `queue/`, separately for each login and set of owners. It never changes a wait or tail cursor. Each refresh takes an exclusive lock. If a second writer encounters an existing `.lock` directory, retry between refreshes. After a crash, remove the empty lock directory named in the error only after confirming the writer has stopped.
+
+On first use, **Relay only** covers the past 30 minutes. Jobs already active before that window can be missing. Use `--since 2h` to replace the cache with a longer replay within the relay's 24-hour retention. A gap or a failed owner stops the command without publishing partial counts.
+
+For a baseline, pass `--seed snapshot.json` with a snapshot from outside Hook Harness. Record `since` in epoch milliseconds **before** starting the scan. Include each requested owner in lowercase, including owners with no jobs. Use numeric job IDs and the GitHub job status (`queued`, `waiting`, `in_progress` or `completed`). The CLI replays events received during the scan and saves the result. Repeat after a gap or suspected missed delivery. [Example snapshot](packages/cli/src/commands/fixtures/queue-seed.json) shows the format. Replace its timestamp and sample jobs with current data.
 
 ## GitHub Event Streams (`gh event listen`)
 
