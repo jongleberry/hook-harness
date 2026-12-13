@@ -53,7 +53,12 @@ export async function collectPages(options: WaitOptions): Promise<Batch> {
     timedOut,
     uncovered,
   });
-  const results = options.poll(signal, remaining);
+  // Leave one response window before the settle timer cancels an in-flight poll.
+  const reserve = Math.min(1000, Math.floor(settleMs / 5));
+  const results = options.poll(signal, () => {
+    const ms = remaining();
+    return settleAt !== undefined && ms > reserve ? ms - reserve : ms;
+  });
   try {
     for (;;) {
       const next = results.next();

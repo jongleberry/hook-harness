@@ -15,7 +15,7 @@ describe("wait", () => {
     const result = lastLine(h) as { events: unknown[]; gap: boolean; cursor: string };
     expect(result.events).toHaveLength(1);
     expect(result.gap).toBe(false);
-    expect(decodeCursor(result.cursor)).toEqual({ sk: "sk-a", seen: ["a"] });
+    expect(decodeCursor(result.cursor)).toMatchObject({ sk: "sk-a", seen: ["a"] });
     expect(await readCursor(h.ctx.env, "default")).toBe(result.cursor);
 
     const url = h.calls.urls[0]!;
@@ -30,7 +30,7 @@ describe("wait", () => {
   it("keeps collecting for the settle window, then stops", async () => {
     const h = await watchHarness([page([ev("a", 1)], "s1"), page([ev("b", 2)], "s2")]);
     await wait(["--owner", "o"], h.ctx);
-    expect(h.calls.times).toEqual([START, START + 10_000]);
+    expect(h.calls.times).toEqual([START, START + 9000, START + 10_000]);
     expect((lastLine(h).events as unknown[]).length).toBe(2);
   });
 

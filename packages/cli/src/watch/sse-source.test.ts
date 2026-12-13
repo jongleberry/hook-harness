@@ -122,7 +122,7 @@ describe("wait/tail --source", () => {
     };
     expect(result.events.map((event) => event.id)).toEqual(["a", "b"]);
     expect(result.gap).toBe(true);
-    expect(decodeCursor(result.cursor)).toEqual({ sk: "s3", seen: ["b"] });
+    expect(decodeCursor(result.cursor)).toMatchObject({ sk: "s3", seen: ["b"] });
   });
 
   it("tail saves and prints a serve gap's checkpoint, which a resume treats as no gap", async () => {

@@ -41,7 +41,7 @@ Webhooks push into DynamoDB and agents pull from it, rather than pushing webhook
 **`GET /events?owner=&repos=&after=&limit=&payload=&filters=`**
 
 - Requires a bearer token. The table stores its SHA-256 hash, repo scope, expiry and a revoked flag.
-- The key condition is `SK > max(after − 60s, now − 1 day)`. The client keeps up to 1000 recent delivery IDs per owner across pages and restarts. A strict page in a burst can be followed by a replay of several earlier pages.
+- The key condition is `SK > max(after − 60s, now − 1 day)`. The client keeps up to 1000 recent (delivery ID, receipt time) pairs per owner across pages and restarts. A strict page in a burst can be followed by a replay of several earlier pages.
 - `after` is either the previous cursor or a bare epoch-ms start time.
 - A valid token whose repo scope covers nothing under `owner` gets 403 `{error, owner, scopes}`; a missing, revoked or expired token gets 401.
 - Returns `{events, cursor, gap, more}`. `gap` is true when `after` is older than the retention window. `more` is true when the page was cut short (limit, 5 MB budget or scan cap), so poll again right away.
@@ -157,7 +157,7 @@ Deployment state lives in `~/.config/hook-harness/deployments/<stack>.json`.
   - Flags form one filter, and each repeatable `--filter '<EventFilter JSON>'` is another. Filters are OR'd.
   - A filter can match on `event`, `action`, `repo`, `branch`, `command`, `reason`, `conclusion`, `workflow`, `job`, `pr`, `minAssociation` and `ignoreSenders`.
 - Cursors:
-  - `--after <cursor>` is stateless and caller-owned.
+  - `--after <cursor>` is stateless and caller-owned. For cursors exceeding shell argument limits, use `--after @path` with a JSON file containing the `cursor` field from a previous result.
   - `--cursor <name>` uses a local state file.
   - `--since <time|duration>` sets a start time.
   - `--owner a,b` polls each owner's partition separately and keeps one position per owner in a single cursor (`v: 2`). A single-owner cursor (`v: 1`) applies to every owner; an owner the cursor lacks starts from `--since`, else now. With one owner the cursor stays `v: 1`.

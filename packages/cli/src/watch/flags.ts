@@ -77,6 +77,7 @@ Source:
                            Send a serve --auth-token via HOOK_HARNESS_SOURCE_TOKEN.
 
 Resuming (precedence: --after > --since > --cursor state file > now):
+  --after @<path>          Read a cursor from a JSON file containing a cursor field
   --after <cursor>         Resume from a printed cursor; stateless (state file is not read)
   --cursor <name>          Name of the local cursor state file (default "default");
                            with --after it is still written when given

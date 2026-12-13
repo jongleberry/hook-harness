@@ -7,6 +7,8 @@ import type { GapInfo } from "./types.ts";
 export interface Position {
   sk: string;
   seen: string[];
+  /** Epoch milliseconds per occurrence, absent on legacy cursors. */
+  times?: number[];
 }
 
 /**
@@ -40,7 +42,7 @@ export function combine(owners: Record<string, Position>): Cursor {
  */
 export function forOwners(cursor: Cursor, owners: string[], fallback: () => Position): Cursor {
   const pick = (owner: string): Position => {
-    if (!cursor.owners) return { sk: cursor.sk, seen: cursor.seen };
+    if (!cursor.owners) return cursor;
     return Object.hasOwn(cursor.owners, owner) ? cursor.owners[owner]! : fallback();
   };
   if (owners.length === 1) return pick(owners[0]!);
@@ -50,7 +52,7 @@ export function forOwners(cursor: Cursor, owners: string[], fallback: () => Posi
 export function encodeCursor(cursor: Cursor): string {
   const data = cursor.owners
     ? { v: 2, owners: cursor.owners }
-    : { v: 1, sk: cursor.sk, seen: cursor.seen };
+    : { v: 1, sk: cursor.sk, seen: cursor.seen, times: cursor.times };
   return Buffer.from(JSON.stringify(data)).toString("base64url");
 }
 
@@ -61,7 +63,11 @@ function isPosition(value: unknown): value is Position {
     p !== null &&
     typeof p.sk === "string" &&
     Array.isArray(p.seen) &&
-    p.seen.every((id) => typeof id === "string")
+    p.seen.every((id) => typeof id === "string") &&
+    (p.times === undefined ||
+      (Array.isArray(p.times) &&
+        p.times.length === p.seen.length &&
+        p.times.every(Number.isFinite)))
   );
 }
 
@@ -72,7 +78,8 @@ export function decodeCursor(text: string): Cursor {
   } catch {
     data = undefined;
   }
-  if (data?.v === 1 && isPosition(data)) return { sk: data.sk, seen: data.seen };
+  if (data?.v === 1 && isPosition(data))
+    return { sk: data.sk, seen: data.seen, ...(data.times ? { times: data.times } : {}) };
   const owners = data?.v === 2 ? data.owners : undefined;
   if (
     typeof owners === "object" &&
@@ -108,25 +115,38 @@ export function resume(cursor: Cursor, checkpoint?: string): Cursor {
 }
 
 function step(position: Position, page: EventsPage): { fresh: Envelope[]; next: Position } {
-  const known = new Set(position.seen);
-  const fresh = page.events.filter(({ id }) => {
-    if (known.has(id)) return false;
-    known.add(id);
-    return true;
+  if (!page.events.length) return { fresh: [], next: { ...position, sk: page.cursor } };
+  // Pre-timestamp cursors can only identify the first replay by id.
+  const legacy = new Set(position.times ? [] : position.seen);
+  const prior = new Map<string, { id: string; time: number }>();
+  position.times?.forEach((time, index) => {
+    const id = position.seen[index]!;
+    prior.set(time + "#" + id, { id, time });
   });
-  if (page.events.length === 0) return { fresh, next: { sk: page.cursor, seen: position.seen } };
-  const times = page.events.map((event) => Date.parse(event.receivedAt));
-  const newest = Math.max(...times);
-  // Strict pages can split an overlap. Retain earlier ids until the window has
-  // passed, moving replays to the end so the newest buffered id stays last.
-  const prior = page.gap || newest - skMs(position.sk) > WINDOW_MS ? [] : position.seen;
-  const history = new Set(prior);
-  for (const [index, event] of page.events.entries()) {
-    history.delete(event.id);
-    if (times[index]! >= newest - WINDOW_MS) history.add(event.id);
+  const history = new Map(page.gap ? [] : prior);
+  const fresh: Envelope[] = [];
+  let newest = -Infinity;
+  for (const event of page.events) {
+    const time = Date.parse(event.receivedAt);
+    newest = Math.max(newest, time);
+    const id = event.id;
+    const key = time + "#" + id;
+    if (!legacy.delete(id) && !prior.has(key) && !history.has(key)) fresh.push(event);
+    // Keep the latest replay last for SSE resumption.
+    history.delete(key);
+    history.set(key, { id, time });
   }
-  const seen = [...history].slice(-MAX_SEEN);
-  return { fresh, next: { sk: page.cursor, seen } };
+  const kept = [...history.values()]
+    .filter((item) => item.time >= newest - WINDOW_MS)
+    .slice(-MAX_SEEN);
+  return {
+    fresh,
+    next: {
+      sk: page.cursor,
+      seen: kept.map((item) => item.id),
+      times: kept.map((item) => item.time),
+    },
+  };
 }
 
 /**

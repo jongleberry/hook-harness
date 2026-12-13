@@ -112,7 +112,7 @@ describe("a live gap", () => {
     const result = await waitForEvents({ ...serveOptions(fetch), after: start, settleMs: 0 });
     expect(result).toMatchObject({ gap: true, timedOut: false });
     expect(result.events.map((event) => event.id)).toEqual(["e2", "e3"]);
-    expect(decodeCursor(result.cursor)).toEqual({ sk: "s3", seen: ["e3"] });
+    expect(decodeCursor(result.cursor)).toMatchObject({ sk: "s3", seen: ["e3"] });
   });
 
   it("delivers the events that came before a gap frame at the end of a chunk", async () => {

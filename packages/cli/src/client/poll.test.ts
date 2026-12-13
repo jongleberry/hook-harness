@@ -48,7 +48,7 @@ describe("pollEvents", () => {
     expect(ids).toEqual([["a"], ["c"]]);
     expect(r.afters).toEqual(["1000", "c1"]);
     const last = batches[1] as Extract<EventsBatch, { cursor: string }>;
-    expect(decodeCursor(last.cursor)).toEqual({ sk: "c2", seen: ["a", "b", "c"] });
+    expect(decodeCursor(last.cursor)).toMatchObject({ sk: "c2", seen: ["a", "b", "c"] });
   });
 
   it("resumes from a cursor without repeating the events it saw", async () => {
@@ -124,7 +124,7 @@ describe("pollEvents with several owners", () => {
     expect(byOwner["a"]).toMatchObject({ events: [{ id: "a1" }], gap: false });
     expect(byOwner["b"]).toMatchObject({ events: [{ id: "b1" }], gap: true });
     const last = batches[1] as Extract<EventsBatch, { cursor: string }>;
-    expect(decodeCursor(last.cursor).owners).toEqual({
+    expect(decodeCursor(last.cursor).owners).toMatchObject({
       a: { sk: "a-c1", seen: ["a1"] },
       b: { sk: "b-c1", seen: ["b1"] },
     });
