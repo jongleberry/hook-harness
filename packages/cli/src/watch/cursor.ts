@@ -109,14 +109,23 @@ export function resume(cursor: Cursor, checkpoint?: string): Cursor {
 
 function step(position: Position, page: EventsPage): { fresh: Envelope[]; next: Position } {
   const known = new Set(position.seen);
-  const fresh = page.events.filter((event) => !known.has(event.id));
+  const fresh = page.events.filter(({ id }) => {
+    if (known.has(id)) return false;
+    known.add(id);
+    return true;
+  });
   if (page.events.length === 0) return { fresh, next: { sk: page.cursor, seen: position.seen } };
   const times = page.events.map((event) => Date.parse(event.receivedAt));
   const newest = Math.max(...times);
-  const seen = page.events
-    .filter((_, index) => times[index]! >= newest - WINDOW_MS)
-    .map((event) => event.id)
-    .slice(-MAX_SEEN);
+  // Strict pages can split an overlap. Retain earlier ids until the window has
+  // passed, moving replays to the end so the newest buffered id stays last.
+  const prior = page.gap || newest - skMs(position.sk) > WINDOW_MS ? [] : position.seen;
+  const history = new Set(prior);
+  for (const [index, event] of page.events.entries()) {
+    history.delete(event.id);
+    if (times[index]! >= newest - WINDOW_MS) history.add(event.id);
+  }
+  const seen = [...history].slice(-MAX_SEEN);
   return { fresh, next: { sk: page.cursor, seen } };
 }
 

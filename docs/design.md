@@ -41,7 +41,7 @@ Webhooks push into DynamoDB and agents pull from it, rather than pushing webhook
 **`GET /events?owner=&repos=&after=&limit=&payload=&filters=`**
 
 - Requires a bearer token. The table stores its SHA-256 hash, repo scope, expiry and a revoked flag.
-- The key condition is `SK > max(after − 60s, now − 1 day)`. The client dedupes by delivery ID.
+- The key condition is `SK > max(after − 60s, now − 1 day)`. The client keeps up to 1000 recent delivery IDs per owner across pages and restarts. A strict page in a burst can be followed by a replay of several earlier pages.
 - `after` is either the previous cursor or a bare epoch-ms start time.
 - A valid token whose repo scope covers nothing under `owner` gets 403 `{error, owner, scopes}`; a missing, revoked or expired token gets 401.
 - Returns `{events, cursor, gap, more}`. `gap` is true when `after` is older than the retention window. `more` is true when the page was cut short (limit, 5 MB budget or scan cap), so poll again right away.
@@ -133,6 +133,7 @@ Each event has a small envelope for filtering, plus the webhook payload:
 The relay stays store-and-poll. On one machine, `hook-harness serve` is the only thing that polls it: it keeps a bounded in-memory ring buffer (1000 events or 1 hour) and streams events to local clients over SSE with per-client filters, `Last-Event-ID` (or `?after=`) replay, `: ping` keepalives every 15s, and an explicit `gap` event (`{"cursor":"..."}`). `wait`/`tail --source <url>` are a second `EventSource` implementation over that stream, so filtering, settle and cursors are unchanged.
 
 - `GET /events` streams `id: <cursor>`, `event: envelope`, `data: <envelope JSON>` with query-param filtering (`event action repo branch command reason conclusion workflow sender label reviewer sha ref on pr minAssociation ignoreSender`, plus repeatable `filter=<EventFilter JSON>`, OR'd).
+- A subscription whose encoded URL would exceed 8 KiB receives a broader stream and filters locally. The client sends the last delivery ID with the sort key in the resume header. HTTP 431 ends the subscription with an error.
 - `GET /healthz` returns `{ok, upstream: {lastPollAt, lastError, cursor}, clients, buffered}`. Relay errors back off like `tail`; `SIGINT`/`SIGTERM` close streams and save the cursor.
 - Trust model: binds to loopback only and refuses another `--host` unless `--allow-remote` and `--auth-token` are given (`Authorization: Bearer`; `HOOK_HARNESS_SERVE_TOKEN` and `HOOK_HARNESS_SOURCE_TOKEN` keep tokens off command lines). With `--allow-remote`, `serve` speaks plain HTTP, so route remote access through a TLS proxy or an encrypted tunnel. Without a token, any local process can read events (`--no-payload` drops payloads), and requests with an `Origin` header or non-loopback `Host` header are rejected to block browsers and DNS rebinding.
 - Cursors: the SSE `id` is an encoded cursor (relay sort key plus delivery id), so single-owner cursors printed by `wait`/`tail` are interchangeable between relay and `serve` sources. A multi-owner cursor is not: a `serve` stream has one position, so `--source` refuses it (saved or via `--after`); give `serve` and its clients different `--cursor` names.

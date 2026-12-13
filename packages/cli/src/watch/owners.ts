@@ -31,10 +31,10 @@ export function ownersSource(
   if (owners.length === 1)
     return relaySource(ctx, client, { ...query, owner: owners[0]! }, intervalMs);
   return {
-    async *poll(start, delay): AsyncGenerator<PollResult> {
+    async *poll(start, delay, signal = ctx.signal): AsyncGenerator<PollResult> {
       // Stops every owner's poll (and its sleep) once the consumer is done with this one.
       const stop = new AbortController();
-      const scoped: Ctx = { ...ctx, signal: AbortSignal.any([ctx.signal, stop.signal]) };
+      const scoped: Ctx = { ...ctx, signal: AbortSignal.any([signal, stop.signal]) };
       const polls = owners.map((owner) => {
         const source = relaySource(scoped, client, { ...query, owner }, intervalMs);
         return tagged(owner, source.poll(start.owners![owner]!, delay));

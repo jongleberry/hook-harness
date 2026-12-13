@@ -48,7 +48,7 @@ describe("pollEvents", () => {
     expect(ids).toEqual([["a"], ["c"]]);
     expect(r.afters).toEqual(["1000", "c1"]);
     const last = batches[1] as Extract<EventsBatch, { cursor: string }>;
-    expect(decodeCursor(last.cursor)).toEqual({ sk: "c2", seen: ["b", "c"] });
+    expect(decodeCursor(last.cursor)).toEqual({ sk: "c2", seen: ["a", "b", "c"] });
   });
 
   it("resumes from a cursor without repeating the events it saw", async () => {

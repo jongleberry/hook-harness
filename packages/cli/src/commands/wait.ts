@@ -1,6 +1,7 @@
 import { COMMON_HELP, parse } from "../args.ts";
 import type { Command, Ctx } from "../types.ts";
-import { collect, type Collected } from "../watch/collect.ts";
+import type { Collected } from "../client/collect.ts";
+import { collect } from "../watch/collect.ts";
 import { encodeCursor } from "../watch/cursor.ts";
 import { LOGIN_HELP, WATCH_FLAGS, WATCH_SPEC } from "../watch/flags.ts";
 import { openSession, type Session } from "../watch/session.ts";
