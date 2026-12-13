@@ -52,18 +52,19 @@ describe("deploy on a new stack", () => {
   it("uses a given secret and parameters without printing the secret", async () => {
     stubStack({ exists: false });
     const h = await harness();
+    const secret = "test-webhook-7e92a6f40cfb48d1";
     await deploy(
-      ["--webhook-secret", "s3", "--billing-mode", "PAY_PER_REQUEST", "--stack", "x"],
+      ["--webhook-secret", secret, "--billing-mode", "PAY_PER_REQUEST", "--stack", "x"],
       h.ctx,
     );
     const create = cfnMock.commandCalls(CreateStackCommand)[0]!.args[0].input;
     expect(create.StackName).toBe("x");
     expect(create.Parameters).toEqual([
-      { ParameterKey: "WebhookSecret", ParameterValue: "s3" },
+      { ParameterKey: "WebhookSecret", ParameterValue: secret },
       { ParameterKey: "BillingMode", ParameterValue: "PAY_PER_REQUEST" },
     ]);
-    expect(h.out.join("\n")).not.toContain("s3");
-    expect((await readState(h.ctx.env, "x"))?.webhookSecret).toBe("s3");
+    expect(h.out.join("\n")).not.toContain(secret);
+    expect((await readState(h.ctx.env, "x"))?.webhookSecret).toBe(secret);
   });
 
   it("rejects a bad billing mode before creating anything", async () => {
