@@ -7,7 +7,7 @@ import type { GapInfo } from "./types.ts";
 export interface Position {
   sk: string;
   seen: string[];
-  /** Receipt epoch ms. A negative value marks a legacy ID with only an upper time bound. */
+  /** Receipt epoch ms. Negative values date the migration of legacy IDs with unknown receipt times. */
   times?: number[];
 }
 
@@ -116,29 +116,31 @@ export function resume(cursor: Cursor, checkpoint?: string): Cursor {
 
 function step(position: Position, page: EventsPage): { fresh: Envelope[]; next: Position } {
   if (!page.events.length) return { fresh: [], next: { ...position, sk: page.cursor } };
-  // Pre-timestamp cursors can only identify the first replay by id.
+  // A legacy serve key may be from a quieter owner. Only a key naming this
+  // delivery supplies its receipt time. Age unmatched IDs from migration.
+  const newest = Math.max(...page.events.map((event) => Date.parse(event.receivedAt)));
   const legacy = new Map<string, number>();
   const prior = new Map<string, { id: string; time: number }>();
   position.seen.forEach((id, index) => {
-    const time = position.times?.[index];
+    const named =
+      Number.isFinite(skMs(position.sk)) &&
+      (position.sk.endsWith("#" + id) || position.sk.endsWith("#" + id + "!"));
+    const time = position.times?.[index] ?? (named ? skMs(position.sk) : undefined);
     if (time === undefined || time < 0) {
-      legacy.set(id, time === undefined ? skMs(position.sk) : -time);
+      legacy.set(id, time === undefined ? newest : -time);
       return;
     }
     prior.set(time + "#" + id, { id, time });
   });
   const history = new Map(page.gap ? [] : prior);
   const fresh: Envelope[] = [];
-  let newest = -Infinity;
+
   for (const event of page.events) {
     const time = Date.parse(event.receivedAt);
-    newest = Math.max(newest, time);
+
     const id = event.id;
     const key = time + "#" + id;
-    const bound = legacy.get(id);
-    const replay = bound !== undefined && (!Number.isFinite(bound) || time <= bound);
-    if (replay) legacy.delete(id);
-    if (!replay && !prior.has(key) && !history.has(key)) fresh.push(event);
+    if (!legacy.delete(id) && !prior.has(key) && !history.has(key)) fresh.push(event);
     // Keep the latest replay last for SSE resumption.
     history.delete(key);
     history.set(key, { id, time });
@@ -170,7 +172,7 @@ export function advance(
     owner && cursor.owners && Object.hasOwn(cursor.owners, owner)
       ? cursor.owners[owner]
       : undefined;
-  if (!position) return step(cursor, page);
+  if (!position) return step(cursor.owners ? { sk: cursor.sk, seen: [] } : cursor, page);
   const { fresh, next } = step(position, page);
   return { fresh, next: combine({ ...cursor.owners, [owner!]: next }) };
 }

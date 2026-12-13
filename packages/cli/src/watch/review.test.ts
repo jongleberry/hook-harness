@@ -36,6 +36,15 @@ describe("relay occurrences", () => {
     expect(advance(resumed, page([again])).fresh).toEqual([again]);
   });
 
+  it("deduplicates a legacy serve receipt newer than the quiet owner's sort key", () => {
+    const saved = { sk: Date.parse(ev("quiet", 0).receivedAt) + "#quiet", seen: ["busy"] };
+    const busy = ev("busy", 180);
+    const again = ev("busy", 181);
+    expect(advance(saved, page([busy, again])).fresh).toEqual([again]);
+    const strict = advance(saved, page([ev("other", 179)])).next;
+    expect(advance(decodeCursor(encodeCursor(strict)), page([busy, again])).fresh).toEqual([again]);
+  });
+
   it("distinguishes two deliveries with the same id inside the overlap", () => {
     const events = [ev("d", 1), ev("d", 4)];
     const first = advance({ sk: "0", seen: [] }, page(events));
