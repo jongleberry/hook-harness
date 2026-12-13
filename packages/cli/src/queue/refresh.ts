@@ -30,6 +30,7 @@ async function catchUp(
 ): Promise<void> {
   const { owner } = partition;
   const started = ctx.now().getTime();
+  let checkpoint = Number.NaN;
   for (;;) {
     const page = await fetchEventsPage({
       ...client,
@@ -39,7 +40,14 @@ async function catchUp(
       limit: 500,
       filters: [{ event: "workflow_job", action: [...actions] }],
       signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(30_000)]),
-      fetch: ctx.fetch,
+      fetch: async (input, init) => {
+        const response = await ctx.fetch(input, init);
+        // Measure elapsed time locally, but anchor the scan to the relay clock.
+        // A missing or invalid Date leaves the returned cursor unchanged.
+        const received = Date.parse(response.headers.get("date") ?? "");
+        checkpoint = received - Math.max(0, ctx.now().getTime() - started);
+        return response;
+      },
     });
     if (page.gap)
       throw new Error(`relay gap for ${owner}. Reconcile with --seed or rebuild with --since`);
@@ -50,7 +58,7 @@ async function catchUp(
     if (!page.more) {
       // Idle partitions return an old key. Checkpoint only through the start
       // of this successful scan, retaining the relay overlap on the next read.
-      partition.cursor = Number.parseInt(cursor, 10) < started ? String(started) : cursor;
+      partition.cursor = Number.parseInt(cursor, 10) < checkpoint ? String(checkpoint) : cursor;
       break;
     }
     // The relay's scan cap can fall inside the overlap. Skip overlap for

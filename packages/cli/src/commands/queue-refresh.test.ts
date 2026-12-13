@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { main } from "../main.ts";
-import { page, watchHarness } from "../test-helpers/watch.ts";
+import { ev, lastLine, page, watchHarness } from "../test-helpers/watch.ts";
 
 const args = ["queue", "--owner", "o", "--json"];
 
@@ -27,11 +27,44 @@ describe("queue refresh", () => {
     const fetch = h.ctx.fetch;
     h.ctx.fetch = async (input, init) => {
       h.clock.ms += 90000;
-      return fetch(input, init);
+      const response = await fetch(input, init);
+      response.headers.set("date", new Date(h.clock.ms).toUTCString());
+      return response;
     };
     expect(await main(args, h.ctx)).toBe(0);
     expect(await main(args, h.ctx)).toBe(0);
     expect(h.calls.urls[1]!.searchParams.get("after")).toBe(String(before));
+  });
+
+  it("keeps a completion inside the next read despite a fast client clock", async () => {
+    const h = await watchHarness([]);
+    const relay = h.clock.ms;
+    h.clock.ms += 120_000;
+    const event = ev("begin", 0, {
+      event: "workflow_job",
+      action: "in_progress",
+      url: "https://github.com/o/r/actions/runs/1/job/3",
+    });
+    let after: number | undefined;
+    h.ctx.fetch = async (input) => {
+      const cursor = new URL(String(input)).searchParams.get("after")!;
+      const first = after === undefined;
+      after = Number.parseInt(cursor, 10);
+      const complete = {
+        ...event,
+        id: "end",
+        action: "completed",
+        receivedAt: new Date(relay + 30_000).toISOString(),
+      };
+      const events = first ? [event] : after - 60_000 <= relay + 30_000 ? [complete] : [];
+      return Response.json(page(events, String(relay)), {
+        headers: { date: new Date(relay).toUTCString() },
+      });
+    };
+    expect(await main(args, h.ctx)).toBe(0);
+    expect(lastLine(h).total).toMatchObject({ running: 1 });
+    expect(await main(args, h.ctx)).toBe(0);
+    expect(lastLine(h).total).toMatchObject({ running: 0 });
   });
 
   it("rejects a competing writer during a refresh and releases the lock afterwards", async () => {
