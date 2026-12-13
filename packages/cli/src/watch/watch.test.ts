@@ -54,7 +54,12 @@ describe("multi-owner cursor", () => {
   });
 
   it("advances only the page's owner", () => {
-    const cursor = decodeCursor(raw({ v: 2, owners }));
+    const cursor = decodeCursor(
+      raw({
+        v: 2,
+        owners: { ...owners, a: { sk: Date.parse(ev("x", 1).receivedAt) + "#x", seen: ["x"] } },
+      }),
+    );
     const { fresh, next } = advance(cursor, page([ev("x", 1), ev("z", 2)], "300"), "a");
     expect(fresh.map((event) => event.id)).toEqual(["z"]);
     expect(next.owners).toMatchObject({ a: { sk: "300", seen: ["x", "z"] }, b: owners.b });

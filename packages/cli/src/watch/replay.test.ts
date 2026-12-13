@@ -43,7 +43,7 @@ const source = { kind: "serve" as const, url: "http://localhost:7391", token: ""
 describe("large serve subscriptions", () => {
   it("bounds the wire request and still enforces every filter locally", async () => {
     const ids = Array.from({ length: 600 }, (_, i) => String(i).padStart(36, "0"));
-    const after = encodeCursor({ sk: "1", seen: ids });
+    const after = encodeCursor({ sk: "1", seen: ids, times: ids.map((_, i) => i) });
     const repos = Array.from({ length: 20 }, (_, i) => "o/" + "x".repeat(70) + i);
     const filters = Array.from({ length: 25 }, (_, i) => ({ pr: i + 1 }));
     const relay = scripted(() =>
@@ -63,7 +63,11 @@ describe("large serve subscriptions", () => {
     });
     const { url, headers } = relay.calls[0]!;
     expect(url.href.length + headers["last-event-id"]!.length).toBeLessThan(15000);
-    expect(decodeCursor(headers["last-event-id"]!).seen.at(-1)).toBe(ids.at(-1));
+    expect(decodeCursor(headers["last-event-id"]!)).toEqual({
+      sk: "1",
+      seen: ids.slice(-1),
+      times: [599],
+    });
     expect(result.events.map((e) => e.id)).toEqual(["wanted"]);
   });
 

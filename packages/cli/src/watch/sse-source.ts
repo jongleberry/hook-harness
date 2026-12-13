@@ -72,7 +72,11 @@ export function sseSource(ctx: SseContext, options: SseOptions): EventSource {
     async *poll(start, _delay, signal = ctx.signal): AsyncGenerator<PollResult> {
       let sk = start.sk;
       // The ring needs only the last delivery. Keep the full history locally for deduplication.
-      let lastId = encodeCursor({ sk: start.sk, seen: start.seen.slice(-1) });
+      let lastId = encodeCursor({
+        sk: start.sk,
+        seen: start.seen.slice(-1),
+        ...(start.times ? { times: start.times.slice(-1) } : {}),
+      });
       const url = eventsUrl(options.url, options.filters);
       let failures = 0;
       while (!signal.aborted) {

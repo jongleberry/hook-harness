@@ -45,7 +45,7 @@ describe("resuming a serve gap with several owners", () => {
     const { push, options, before, bSk, buffer } = quietOwnerServe();
     const gapped = await waitForEvents({ ...options, after: before, settleMs: 0 });
     expect(gapped).toMatchObject({ gap: true, events: [] });
-    expect(decodeCursor(gapped.cursor)).toEqual({ sk: bSk, seen: ["e5"] });
+    expect(decodeCursor(gapped.cursor)).toEqual({ sk: bSk, seen: ["e5"], times: [T0 + 5000] });
     // The stale sort key alone is still below the floor: it is the delivery id that resumes.
     expect(buffer.replay({ sk: bSk, seen: [] }).gap).toBe(true);
     push(6);

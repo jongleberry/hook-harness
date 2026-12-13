@@ -24,6 +24,18 @@ describe("relay occurrences", () => {
     expect(next.fresh).toEqual([again]);
   });
 
+  it("carries legacy ids across strict pages until replay or expiry", () => {
+    const original = ev("a", 1);
+    const saved = { sk: Date.parse(original.receivedAt) + "#a!", seen: ["a"] };
+    const b = ev("b", 2);
+    const strict = advance(saved, page([b]));
+    const resumed = decodeCursor(encodeCursor(strict.next));
+    const again = ev("a", 4);
+    expect(advance(resumed, page([original, b, again])).fresh).toEqual([again]);
+    expect(advance(saved, page([again])).fresh).toEqual([again]);
+    expect(advance(resumed, page([again])).fresh).toEqual([again]);
+  });
+
   it("distinguishes two deliveries with the same id inside the overlap", () => {
     const events = [ev("d", 1), ev("d", 4)];
     const first = advance({ sk: "0", seen: [] }, page(events));

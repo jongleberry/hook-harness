@@ -40,10 +40,11 @@ export class RingBuffer {
   }
 
   push(event: Envelope, sk: string, now: number): Entry {
+    const ms = Date.parse(event.receivedAt);
     const entry: Entry = {
       event,
-      id: encodeCursor({ sk, seen: [event.id] }),
-      ms: Date.parse(event.receivedAt),
+      id: encodeCursor({ sk, seen: [event.id], times: [ms] }),
+      ms,
       at: now,
     };
     this.entries.push(entry);
@@ -66,8 +67,18 @@ export class RingBuffer {
    * position before what the buffer can vouch for is a gap: the client may have missed events.
    */
   replay(cursor: Cursor): { gap: boolean; entries: Entry[] } {
-    const known = new Set(cursor.seen);
-    const index = this.entries.findLastIndex((entry) => known.has(entry.event.id));
+    // Old IDs lack receipt times. Use each id's first occurrence to avoid skipping a redelivery.
+    const legacy = new Set<string>();
+    const known = new Set<string>();
+    cursor.seen.forEach((id, i) => {
+      const ms = cursor.times?.[i];
+      if (ms === undefined || ms < 0) legacy.add(id);
+      else known.add(ms + "#" + id);
+    });
+    let index = -1;
+    this.entries.forEach((entry, i) => {
+      if (legacy.delete(entry.event.id) || known.has(entry.ms + "#" + entry.event.id)) index = i;
+    });
     if (index !== -1) return { gap: false, entries: this.entries.slice(index + 1) };
     const at = Number.parseInt(cursor.sk, 10);
     if (Number.isNaN(at) || at < this.#floorMs) return { gap: true, entries: [] };

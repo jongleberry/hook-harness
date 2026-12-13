@@ -7,7 +7,7 @@ import type { GapInfo } from "./types.ts";
 export interface Position {
   sk: string;
   seen: string[];
-  /** Epoch milliseconds per occurrence, absent on legacy cursors. */
+  /** Receipt epoch ms. A negative value marks a legacy ID with only an upper time bound. */
   times?: number[];
 }
 
@@ -99,8 +99,8 @@ export function decodeCursor(text: string): Cursor {
  */
 export function gapPosition(id: string): Position | undefined {
   try {
-    const { sk, seen, owners } = decodeCursor(id);
-    return owners || seen.length > 1 ? undefined : { sk, seen };
+    const position = decodeCursor(id);
+    return position.owners || position.seen.length > 1 ? undefined : position;
   } catch {
     return undefined;
   }
@@ -117,10 +117,14 @@ export function resume(cursor: Cursor, checkpoint?: string): Cursor {
 function step(position: Position, page: EventsPage): { fresh: Envelope[]; next: Position } {
   if (!page.events.length) return { fresh: [], next: { ...position, sk: page.cursor } };
   // Pre-timestamp cursors can only identify the first replay by id.
-  const legacy = new Set(position.times ? [] : position.seen);
+  const legacy = new Map<string, number>();
   const prior = new Map<string, { id: string; time: number }>();
-  position.times?.forEach((time, index) => {
-    const id = position.seen[index]!;
+  position.seen.forEach((id, index) => {
+    const time = position.times?.[index];
+    if (time === undefined || time < 0) {
+      legacy.set(id, time === undefined ? skMs(position.sk) : -time);
+      return;
+    }
     prior.set(time + "#" + id, { id, time });
   });
   const history = new Map(page.gap ? [] : prior);
@@ -131,13 +135,17 @@ function step(position: Position, page: EventsPage): { fresh: Envelope[]; next: 
     newest = Math.max(newest, time);
     const id = event.id;
     const key = time + "#" + id;
-    if (!legacy.delete(id) && !prior.has(key) && !history.has(key)) fresh.push(event);
+    const bound = legacy.get(id);
+    const replay = bound !== undefined && (!Number.isFinite(bound) || time <= bound);
+    if (replay) legacy.delete(id);
+    if (!replay && !prior.has(key) && !history.has(key)) fresh.push(event);
     // Keep the latest replay last for SSE resumption.
     history.delete(key);
     history.set(key, { id, time });
   }
-  const kept = [...history.values()]
-    .filter((item) => item.time >= newest - WINDOW_MS)
+  const pending = page.gap ? [] : [...legacy].map(([id, bound]) => ({ id, time: -bound }));
+  const kept = [...pending, ...history.values()]
+    .filter((item) => Math.abs(item.time) >= newest - WINDOW_MS)
     .slice(-MAX_SEEN);
   return {
     fresh,
