@@ -188,14 +188,14 @@ importers:
   packages/cli:
     devDependencies:
       '@aws-sdk/client-cloudformation':
-        specifier: 3.1186.0
-        version: 3.1186.0
+        specifier: 3.1187.0
+        version: 3.1187.0
       '@aws-sdk/client-dynamodb':
         specifier: 3.1186.0
         version: 3.1186.0
       '@aws-sdk/client-lambda':
-        specifier: 3.1186.0
-        version: 3.1186.0
+        specifier: 3.1187.0
+        version: 3.1187.0
       '@aws-sdk/lib-dynamodb':
         specifier: 3.1186.0
         version: 3.1186.0(@aws-sdk/client-dynamodb@3.1186.0)
@@ -244,16 +244,16 @@ importers:
 
 packages:
 
-  '@aws-sdk/client-cloudformation@3.1186.0':
-    resolution: {integrity: sha512-GNZ83BCo4+cv8T9WtB9XigjCn75BRfGebkx9eRu89coCeM+2l/RQ9184YQRQumBfbpGyemTI6K2v3gMwB4meqQ==}
+  '@aws-sdk/client-cloudformation@3.1187.0':
+    resolution: {integrity: sha512-rbsFWjWHttRc7ISWF6NnlRI6iQ7ujKzJpyPIP2+BpDaiNQ9Gc5l03hfgeElkMHhT9XcWWYNxhR4su5OXsytQEw==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/client-dynamodb@3.1186.0':
     resolution: {integrity: sha512-6LUX7b1JNdEdF5nYT/P8PGqAgpeuIhz+7neMs2fVRtXHClp935M5CxnP6x4HVRv2hG81QZLfCNpudR1KjpdBHA==}
     engines: {node: '>=20.0.0'}
 
-  '@aws-sdk/client-lambda@3.1186.0':
-    resolution: {integrity: sha512-uaIJr8mFtJpRAi7uDL4yjyP3d3IXNF+KtFqB/w+79EH4ZIqngHgXtwKTKxt4KUw/Z7pfbPIDEHWZjeIXICKl4w==}
+  '@aws-sdk/client-lambda@3.1187.0':
+    resolution: {integrity: sha512-yOdrwxCGligmCfObxXmzh3uCeL31no7IJiSCTSs76WaWwdG3Zo1NUlyKemEsWkPEn+rzX8cMjJHxYMcXfHWkRg==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/core@3.981.3':
@@ -1812,7 +1812,7 @@ packages:
 
 snapshots:
 
-  '@aws-sdk/client-cloudformation@3.1186.0':
+  '@aws-sdk/client-cloudformation@3.1187.0':
     dependencies:
       '@aws-sdk/core': 3.981.3
       '@aws-sdk/credential-provider-node': 3.972.101
@@ -1836,7 +1836,7 @@ snapshots:
       '@smithy/types': 4.21.0
       tslib: 2.9.1
 
-  '@aws-sdk/client-lambda@3.1186.0':
+  '@aws-sdk/client-lambda@3.1187.0':
     dependencies:
       '@aws-sdk/core': 3.981.3
       '@aws-sdk/credential-provider-node': 3.972.101
