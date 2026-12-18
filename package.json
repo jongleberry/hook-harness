@@ -16,7 +16,7 @@
     "check": "pnpm lint && pnpm fmt:check && pnpm typecheck && pnpm test"
   },
   "devDependencies": {
-    "@types/node": "^24.19.4",
+    "@types/node": "^24.19.5",
     "@vitest/coverage-v8": "^5.1.2",
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0",
