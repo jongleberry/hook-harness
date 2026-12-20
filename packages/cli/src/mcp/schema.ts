@@ -18,7 +18,7 @@ export const eventFilter = z
     runId: z
       .union([z.number().int(), z.array(z.number().int())])
       .optional()
-      .describe("Actions run ID for workflow_run and workflow_job; waits for one run"),
+      .describe("Actions run ID for workflow_run and workflow_job"),
     command: strings.optional().describe("lowercased slash command of a comment, e.g. /shepherd"),
     pr: z.union([z.number().int(), z.array(z.number().int())]).optional(),
     minAssociation: z.string().optional().describe("minimum author association, e.g. MEMBER"),
@@ -72,7 +72,7 @@ const scope = {
     .describe(
       "Where to start when there is no `after`: ISO 8601 timestamp or duration like 2h. Runs that " +
         "finished after it match even if they finished before this call: to wait for one run, " +
-        "also filter on `runId` (or `sha`).",
+        "put `runId` in the same filter as `event` and `action` (not beside an `on` preset, which is OR'd).",
     ),
   include_payload: z
     .boolean()

@@ -97,6 +97,7 @@ describe("wait argument errors", () => {
       [["--owner", "o", "--filter", "null"], "must be a JSON object"],
       [["--owner", "o", "--pr", "x"], 'invalid --pr "x"'],
       [["--owner", "o", "--run-id", "12a"], 'invalid --run-id "12a"'],
+      [["--owner", "o", "--run-id", "9007199254740993"], 'invalid --run-id "9007199254740993"'],
       [["--owner", "o", "--interval", "0s"], "invalid --interval"],
       [["--owner", "o", "--timeout", "soon"], "invalid --timeout"],
       [["--owner", "o", "--since", "yesterday"], "invalid --since"],

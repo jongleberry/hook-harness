@@ -58,7 +58,9 @@ Filters (one filter from these flags; events matching ANY filter are kept; none 
   --reviewer --sha --ref --app --environment --tag --job --context --pr
                            Repeatable or comma lists (--job is repeatable only: names hold commas).
                            --workflow (and --on workflow:) ignores case
-  --run-id <id>            Actions run ID (workflow_run, workflow_job); wait for one run with this
+  --run-id <id>            Actions run ID (workflow_run, workflow_job). To wait for one run to finish:
+                           --event workflow_run --action completed --run-id <id>. Not with --on:
+                           a preset is a separate filter, so either one matching wakes the wait
   --min-association <a>    Minimum author association, e.g. MEMBER. Every comment is stored, so
                            filter with --command /plan etc. GitHub reports private org members as
                            CONTRIBUTOR/NONE: use this carefully or verify membership via the API.
@@ -86,7 +88,7 @@ Resuming (precedence: --after > --since > --cursor state file > now):
                            with --after it is still written when given
   --since <time>           Start from an ISO 8601 timestamp or a duration like 2h. Events received
                            since then match, including runs that finished before you started
-                           waiting: to wait for one run, add --run-id (or --sha) to the filters
+                           waiting: to wait for one run, narrow the flag filter with --run-id
 
 Timing:
   --interval <d>           Poll interval (default 15s)
@@ -149,8 +151,11 @@ export function buildFilters(values: Values): EventFilter[] {
   });
   if (prs.length > 0) flagFilter.pr = prs;
   const runIds = list(values, "run-id").map((id) => {
-    if (!/^\d+$/.test(id)) throw new UsageError(`invalid --run-id "${id}"`);
-    return Number(id);
+    const runId = Number(id);
+    if (!/^\d+$/.test(id) || !Number.isSafeInteger(runId)) {
+      throw new UsageError(`invalid --run-id "${id}"`);
+    }
+    return runId;
   });
   if (runIds.length > 0) flagFilter.runId = runIds;
   const association = values["min-association"];
