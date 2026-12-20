@@ -1,6 +1,12 @@
 import { preset, type EventFilter, type EventsPage } from "@hook-harness/protocol";
 
-import { BadRequestError, OutOfScopeError, RelayError, UnauthorizedError } from "./errors.ts";
+import {
+  BadRequestError,
+  OutOfScopeError,
+  RelayError,
+  RelayUnreachableError,
+  UnauthorizedError,
+} from "./errors.ts";
 
 /** Where the relay is and how to reach it. */
 export interface Connection {
@@ -101,7 +107,8 @@ async function badRequest(response: Response): Promise<BadRequestError> {
 /**
  * One `GET /events` request. Returns the page exactly as the relay sent it: the relay replays
  * the last 60 seconds before `after`, so events can repeat across pages, and filters too many or
- * too long to send are not applied. `pollEvents` handles both.
+ * too long to send are not applied. `pollEvents` handles both. A request that gets no response
+ * throws `RelayUnreachableError`, naming the host.
  */
 export async function fetchEventsPage(options: FetchEventsPageOptions): Promise<EventsPage> {
   const params = new URLSearchParams({ owner: options.owner });
@@ -114,10 +121,17 @@ export async function fetchEventsPage(options: FetchEventsPageOptions): Promise<
   if (filters) params.set("filters", filters);
   const target = eventsUrl(options.url);
   target.search = String(params);
-  const response = await (options.fetch ?? fetch)(target.href, {
-    headers: { authorization: `Bearer ${options.token}` },
-    signal: options.signal ?? null,
-  });
+  let response: Response;
+  try {
+    response = await (options.fetch ?? fetch)(target.href, {
+      headers: { authorization: `Bearer ${options.token}` },
+      signal: options.signal ?? null,
+    });
+  } catch (error) {
+    // An abort is the caller stopping, not the relay being down.
+    if (options.signal?.aborted) throw error;
+    throw new RelayUnreachableError(target.host, error);
+  }
   if (response.status === 401) {
     throw new UnauthorizedError("relay rejected the token (HTTP 401); run hook-harness login");
   }

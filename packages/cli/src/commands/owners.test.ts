@@ -107,7 +107,9 @@ describe("several owners", () => {
       b: [new Error("offline"), page([], "sb", true)],
     });
     expect(await tail(["--owner", "a,b"], h.ctx)).toBe(0);
-    expect(h.err).toContain("warning: b: offline; retrying");
+    expect(h.err.join("\n")).toContain(
+      "warning: b: cannot reach the relay at relay.example (offline)",
+    );
     const lines = h.out.map((line) => JSON.parse(line) as Record<string, unknown>);
     expect(lines.some((line) => (line.event as { id?: string } | undefined)?.id === "a1")).toBe(
       true,

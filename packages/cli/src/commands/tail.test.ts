@@ -23,7 +23,10 @@ describe("tail", () => {
     expect(lines.map((line) => line.event?.id ?? "gap")).toEqual(["a", "gap", "b"]);
     expect(decodeCursor(lines[0].cursor).sk).toBe("s1");
     expect(lines[1]).toMatchObject({ gap: true });
-    expect(h.err).toEqual(["warning: blip; retrying"]);
+    expect(h.err).toEqual([
+      "warning: cannot reach the relay at relay.example (blip); if this runs in a sandbox or " +
+        "behind a proxy, check that it allows relay.example; retrying",
+    ]);
     expect(decodeCursor((await readCursor(h.ctx.env, "default"))!).sk).toBe("s3");
   });
 

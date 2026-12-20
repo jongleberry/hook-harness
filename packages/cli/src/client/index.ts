@@ -9,6 +9,7 @@ export {
   NotLoggedInError,
   OutOfScopeError,
   RelayError,
+  RelayUnreachableError,
   UnauthorizedError,
 } from "./errors.ts";
 export {

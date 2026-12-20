@@ -78,6 +78,6 @@ describe("several owners over MCP", () => {
     const h = await start({ a: steps().a, b: [new Error("offline")] });
     const result = await h.call("get_events", { owner: "a,b" });
     expect(result.isError).toBe(true);
-    expect(textOf(result)).toContain("b: offline");
+    expect(textOf(result)).toContain("b: cannot reach the relay at relay.example (offline)");
   });
 });

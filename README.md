@@ -185,7 +185,7 @@ HTTP errors carry `status`:
 
 - `UnauthorizedError` (401) and `OutOfScopeError` (403, with `owner` and the token's `scopes` when the relay names them) extend `AuthError`. Retrying cannot help, so the pollers throw them (`waitForEvents` reports them in `uncovered` instead).
 - `BadRequestError` (400) is a missing `owner` or a bad `after` or `filters`, with the relay's reason in the message. It extends `RelayError`, and the pollers throw it too (except a 400 to a request with `filters`, which is retried without them).
-- `RelayError` is any other HTTP status. It and network errors (`TypeError`) are transient: the pollers yield `{error}` and retry with exponential backoff capped at 5 minutes, without end. There is no separate outage signal: count consecutive `{error}` batches, or bound the wait with `signal`.
+- `RelayError` is any other HTTP status. `RelayUnreachableError` (a `TypeError`, with `host` and the original error as `cause`) is a request that got no response: DNS, connection or TLS failure, or a sandbox or proxy blocking the host. Both are transient: the pollers yield `{error}` and retry with exponential backoff capped at 5 minutes, without end. There is no separate outage signal: count consecutive `{error}` batches, or bound the wait with `signal`.
 - With several owners, an error the pollers throw stops every owner's poll.
 - Aborting `signal` ends the pollers without yielding an error for the request it cut short.
 
