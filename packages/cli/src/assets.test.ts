@@ -112,7 +112,8 @@ describe("build output", () => {
       'import("hook-harness/client").then((m) => console.log(Object.keys(m).sort().join()))';
     const { stdout } = await run("node", ["--input-type=module", "-e", script], { cwd: app });
     expect(stdout.trim()).toBe(
-      "AuthError,BadRequestError,InvalidCursorError,NotLoggedInError,OutOfScopeError,RelayError,UnauthorizedError," +
+      "AuthError,BadRequestError,InvalidCursorError,NotLoggedInError,OutOfScopeError,RelayError," +
+        "RelayUnreachableError,UnauthorizedError," +
         "fetchEventsPage,pollEvents,pollPages,resolveClient,resolveSource,waitForEvents",
     );
     await rm(app, { recursive: true });
