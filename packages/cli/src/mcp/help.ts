@@ -5,7 +5,9 @@ export const FILTER_HELP = `EventFilter fields (all optional; each is a string o
   reason       pull_request.dequeued removal reason: CI_FAILURE, MERGE_CONFLICT, ...
   conclusion   workflow_run / workflow_job / check conclusion: failure, success, cancelled, ...
   branch       PR base branch for PR events, head branch for everything else
-  workflow     workflow name (workflow_run, workflow_job)
+  workflow     workflow name (workflow_run, workflow_job), matched ignoring case
+  runId        Actions run ID (workflow_run, workflow_job; number or array of numbers). To wait
+               for one run, put it in one filter with event workflow_run and action completed
   command      lowercased slash command at the start of a comment body: /plan, /shepherd, ...
   pr           pull request number (number or array of numbers)
   minAssociation  minimum author association: OWNER > MEMBER > COLLABORATOR > CONTRIBUTOR > FIRST_TIME_CONTRIBUTOR > FIRST_TIMER > NONE.

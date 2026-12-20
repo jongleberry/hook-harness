@@ -150,6 +150,10 @@ export function buildFilters(values: Values): EventFilter[] {
     return Number(pr);
   });
   if (prs.length > 0) flagFilter.pr = prs;
+  // An empty value (an unset "$RUN_ID") would otherwise drop the filter and match every run.
+  if (raw(values, "run-id").some((value) => value.split(",").some((id) => id.trim() === ""))) {
+    throw new UsageError('invalid --run-id ""');
+  }
   const runIds = list(values, "run-id").map((id) => {
     const runId = Number(id);
     if (!/^\d+$/.test(id) || !Number.isSafeInteger(runId)) {

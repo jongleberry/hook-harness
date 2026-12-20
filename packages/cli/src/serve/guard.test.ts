@@ -62,6 +62,7 @@ describe("filtersFromQuery", () => {
   it("rejects bad pr, runId and filter values", () => {
     expect(() => filters("pr=x")).toThrow(UsageError);
     expect(() => filters("runId=x")).toThrow(UsageError);
+    expect(() => filters("runId=")).toThrow(UsageError);
     expect(() => filters("filter=nope")).toThrow(UsageError);
   });
 });

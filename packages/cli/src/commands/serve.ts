@@ -25,7 +25,7 @@ agents on one machine share one poller. Point wait/tail at it with --source <url
 
   GET /events    text/event-stream. Frames: "id: <cursor>", "event: envelope", "data: <json>".
                  Query params filter per client: event action repo branch command reason
-                 conclusion workflow pr minAssociation ignoreSender (repeatable), and
+                 conclusion workflow pr runId minAssociation ignoreSender (repeatable), and
                  filter=<EventFilter JSON> (repeatable; all filters are OR'd).
                  Last-Event-ID (or ?after=) replays matching events from the in-memory buffer;
                  an older position gets "event: gap" with {"cursor":"..."} and continues live.
