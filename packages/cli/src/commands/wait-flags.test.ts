@@ -35,6 +35,17 @@ describe("wait filters", () => {
     expect(ids(h)).toEqual(["pr"]);
   });
 
+  it("--run-id waits for that run; --workflow ignores case", async () => {
+    const runs = [
+      ev("old", 1, { event: "workflow_run", workflow: "Main Infrastructure", runId: 1 }),
+      ev("mine", 2, { event: "workflow_run", workflow: "Main Infrastructure", runId: 2 }),
+    ];
+    const h = await watchHarness([page(runs)]);
+    const args = ["--owner", "o", "--workflow", "main infrastructure", "--run-id", "2"];
+    await wait([...args, "--settle", "0s"], h.ctx);
+    expect(ids(h)).toEqual(["mine"]);
+  });
+
   it("applies association and sender filters", async () => {
     const h = await watchHarness([page(events)]);
     await wait(
@@ -85,6 +96,10 @@ describe("wait argument errors", () => {
       [["--owner", "o", "--filter", "[1]"], "must be a JSON object"],
       [["--owner", "o", "--filter", "null"], "must be a JSON object"],
       [["--owner", "o", "--pr", "x"], 'invalid --pr "x"'],
+      [["--owner", "o", "--run-id", "12a"], 'invalid --run-id "12a"'],
+      [["--owner", "o", "--run-id", "9007199254740993"], 'invalid --run-id "9007199254740993"'],
+      [["--owner", "o", "--run-id", ""], 'invalid --run-id ""'],
+      [["--owner", "o", "--run-id", "1,"], 'invalid --run-id ""'],
       [["--owner", "o", "--interval", "0s"], "invalid --interval"],
       [["--owner", "o", "--timeout", "soon"], "invalid --timeout"],
       [["--owner", "o", "--since", "yesterday"], "invalid --since"],

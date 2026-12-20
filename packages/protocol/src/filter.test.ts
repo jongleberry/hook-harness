@@ -90,6 +90,14 @@ describe("matches", () => {
     expect(matches(dequeued, { pr: [1, 2] })).toBe(false);
   });
 
+  it("matches runId", () => {
+    const run = emptyEnvelope({ ...base, event: "workflow_run", runId: 99 });
+    expect(matches(run, { runId: 99 })).toBe(true);
+    expect(matches(run, { runId: [1, 99] })).toBe(true);
+    expect(matches(run, { runId: 1 })).toBe(false);
+    expect(matches(emptyEnvelope({ ...base, event: "push" }), { runId: 99 })).toBe(false);
+  });
+
   it("matches sha against headSha and ref against headRef or baseRef", () => {
     const pr = emptyEnvelope({
       ...base,
@@ -150,6 +158,10 @@ describe("matches", () => {
       }),
     ).toBe(true);
     expect(matches(job, { job: ["build"] })).toBe(false);
+    expect(matches(job, { workflow: "ci" })).toBe(true);
+    expect(matches(job, { workflow: ["Deploy", "cI"] })).toBe(true);
+    expect(matches(job, { workflow: "Deploy" })).toBe(false);
+    expect(matches(emptyEnvelope({ ...base, event: "push" }), { workflow: "CI" })).toBe(false);
     expect(matches(emptyEnvelope({ ...base, event: "push" }), { job: "test (ubuntu)" })).toBe(
       false,
     );
