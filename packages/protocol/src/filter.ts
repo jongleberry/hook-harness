@@ -31,6 +31,19 @@ function sameRepo(expected: string | string[] | undefined, actual: string | null
   return wanted.includes(actual.toLowerCase());
 }
 
+/**
+ * Workflow names are matched ignoring case: an agent that types `Main infrastructure` for
+ * `Main Infrastructure` would otherwise wait on nothing, silently.
+ */
+function sameWorkflow(expected: string | string[] | undefined, actual: string | null): boolean {
+  if (expected === undefined) return true;
+  if (actual === null) return false;
+  return [expected]
+    .flat()
+    .filter((name): name is string => typeof name === "string")
+    .some((name) => name.toLowerCase() === actual.toLowerCase());
+}
+
 function oneOf<T>(expected: T | T[] | undefined, actual: T | null): boolean {
   if (expected === undefined) return true;
   if (actual === null) return false;
@@ -73,7 +86,8 @@ export function matches(envelope: Envelope, filter: EventFilter): boolean {
     oneOf(filter.reason, envelope.reason) &&
     oneOf(filter.conclusion, envelope.conclusion) &&
     oneOf(filter.branch, branchOf(envelope)) &&
-    oneOf(filter.workflow, envelope.workflow) &&
+    sameWorkflow(filter.workflow, envelope.workflow) &&
+    oneOf(filter.runId, envelope.runId) &&
     oneOf(filter.command, envelope.command) &&
     oneOf(filter.sender, envelope.sender?.login ?? null) &&
     oneOf(filter.label, envelope.label ?? null) &&

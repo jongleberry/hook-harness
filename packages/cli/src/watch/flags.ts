@@ -24,6 +24,7 @@ export const WATCH_SPEC = {
   context: { type: "string", multiple: true },
   on: { type: "string", multiple: true },
   pr: { type: "string", multiple: true },
+  "run-id": { type: "string", multiple: true },
   "min-association": { type: "string" },
   "ignore-sender": { type: "string", multiple: true },
   "ignore-app": { type: "string", multiple: true },
@@ -55,7 +56,9 @@ Filters (one filter from these flags; events matching ANY filter are kept; none 
                            status:<context> (that commit status, e.g. from CircleCI, finished)
   --event --action --reason --conclusion --branch --workflow --command --sender --label
   --reviewer --sha --ref --app --environment --tag --job --context --pr
-                           Repeatable or comma lists (--job is repeatable only: names hold commas)
+                           Repeatable or comma lists (--job is repeatable only: names hold commas).
+                           --workflow (and --on workflow:) ignores case
+  --run-id <id>            Actions run ID (workflow_run, workflow_job); wait for one run with this
   --min-association <a>    Minimum author association, e.g. MEMBER. Every comment is stored, so
                            filter with --command /plan etc. GitHub reports private org members as
                            CONTRIBUTOR/NONE: use this carefully or verify membership via the API.
@@ -81,7 +84,9 @@ Resuming (precedence: --after > --since > --cursor state file > now):
   --after <cursor>         Resume from a printed cursor; stateless (state file is not read)
   --cursor <name>          Name of the local cursor state file (default "default");
                            with --after it is still written when given
-  --since <time>           Start from an ISO 8601 timestamp or a duration like 2h
+  --since <time>           Start from an ISO 8601 timestamp or a duration like 2h. Events received
+                           since then match, including runs that finished before you started
+                           waiting: to wait for one run, add --run-id (or --sha) to the filters
 
 Timing:
   --interval <d>           Poll interval (default 15s)
@@ -143,6 +148,11 @@ export function buildFilters(values: Values): EventFilter[] {
     return Number(pr);
   });
   if (prs.length > 0) flagFilter.pr = prs;
+  const runIds = list(values, "run-id").map((id) => {
+    if (!/^\d+$/.test(id)) throw new UsageError(`invalid --run-id "${id}"`);
+    return Number(id);
+  });
+  if (runIds.length > 0) flagFilter.runId = runIds;
   const association = values["min-association"];
   if (typeof association === "string") flagFilter.minAssociation = association;
   const ignored = list(values, "ignore-sender");

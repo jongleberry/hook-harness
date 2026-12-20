@@ -60,7 +60,10 @@ export interface Envelope {
   payloadOmitted?: "disabled" | "too_large" | "not_requested";
 }
 
-/** Each field matches when the envelope value equals the string or is one of the array's values. */
+/**
+ * Each field matches when the envelope value equals the string or is one of the array's values.
+ * `repo` and `workflow` ignore case.
+ */
 export interface EventFilter {
   repo?: string | string[];
   event?: string | string[];
@@ -69,7 +72,10 @@ export interface EventFilter {
   conclusion?: string | string[];
   /** Matches `baseRef` for PR events and `headRef` otherwise. */
   branch?: string | string[];
+  /** Workflow name(s), matched ignoring case. */
   workflow?: string | string[];
+  /** Actions run ID(s); matches `runId` on `workflow_run` and `workflow_job`. */
+  runId?: number | number[];
   command?: string | string[];
   pr?: number | number[];
   /** Minimum `authorAssociation`, e.g. `MEMBER`. Missing association never matches. */

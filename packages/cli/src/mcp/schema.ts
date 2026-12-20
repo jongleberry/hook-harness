@@ -12,7 +12,13 @@ export const eventFilter = z
     reason: strings.optional().describe("pull_request.dequeued reason, e.g. CI_FAILURE"),
     conclusion: strings.optional().describe("e.g. failure, success"),
     branch: strings.optional().describe("PR base branch for PR events, else head branch"),
-    workflow: strings.optional().describe("workflow name for workflow_run and workflow_job"),
+    workflow: strings
+      .optional()
+      .describe("workflow name for workflow_run and workflow_job; ignores case"),
+    runId: z
+      .union([z.number().int(), z.array(z.number().int())])
+      .optional()
+      .describe("Actions run ID for workflow_run and workflow_job; waits for one run"),
     command: strings.optional().describe("lowercased slash command of a comment, e.g. /shepherd"),
     pr: z.union([z.number().int(), z.array(z.number().int())]).optional(),
     minAssociation: z.string().optional().describe("minimum author association, e.g. MEMBER"),
@@ -63,7 +69,11 @@ const scope = {
   since: z
     .string()
     .optional()
-    .describe("Where to start when there is no `after`: ISO 8601 timestamp or duration like 2h."),
+    .describe(
+      "Where to start when there is no `after`: ISO 8601 timestamp or duration like 2h. Runs that " +
+        "finished after it match even if they finished before this call: to wait for one run, " +
+        "also filter on `runId` (or `sha`).",
+    ),
   include_payload: z
     .boolean()
     .default(true)

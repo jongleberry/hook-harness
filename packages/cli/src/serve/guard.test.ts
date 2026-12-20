@@ -20,7 +20,8 @@ describe("filtersFromQuery", () => {
       filters(
         "event=pull_request&event=push&action=opened&branch=main&command=/plan&reason=CI_FAILURE" +
           "&conclusion=failure&workflow=ci&pr=4&pr=5&minAssociation=MEMBER&ignoreSender=bot" +
-          "&app=codecov&ignoreApp=github-actions&environment=production&tag=v1&context=ci%2Fbuild",
+          "&app=codecov&ignoreApp=github-actions&environment=production&tag=v1&context=ci%2Fbuild" +
+          "&runId=7,8",
       ),
     ).toEqual([
       {
@@ -32,6 +33,7 @@ describe("filtersFromQuery", () => {
         conclusion: ["failure"],
         workflow: ["ci"],
         pr: [4, 5],
+        runId: [7, 8],
         app: ["codecov"],
         environment: ["production"],
         tag: ["v1"],
@@ -57,8 +59,9 @@ describe("filtersFromQuery", () => {
     ]);
   });
 
-  it("rejects bad pr and filter values", () => {
+  it("rejects bad pr, runId and filter values", () => {
     expect(() => filters("pr=x")).toThrow(UsageError);
+    expect(() => filters("runId=x")).toThrow(UsageError);
     expect(() => filters("filter=nope")).toThrow(UsageError);
   });
 });
