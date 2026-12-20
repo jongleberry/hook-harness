@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { jsonOf, mcpHarness, textOf } from "../test-helpers/mcp.ts";
 import { ev, page } from "../test-helpers/watch.ts";
-import { waitForEvents, type Extra } from "./tools.ts";
+import { guarded, waitForEvents, type Extra } from "./tools.ts";
 
 let closer: (() => Promise<void>) | undefined;
 afterEach(async () => {
@@ -74,6 +74,8 @@ describe("error mapping", () => {
     h.ctx.fetch = () => Promise.reject("boom");
     const result = await h.call("get_events", { owner: "o" });
     expect(textOf(result)).toContain("boom");
+    const thrown = await guarded(() => Promise.reject("bare"));
+    expect(thrown).toEqual({ content: [{ type: "text", text: "error: bare" }], isError: true });
   });
 
   it("rejects out-of-range timeouts and unknown filter keys", async () => {
