@@ -90,8 +90,8 @@ describe("serve heartbeat, gaps, errors and shutdown", () => {
     await d.polled(1);
     const down = (await (await fetch(`${d.url}/healthz`)).json()) as Record<string, any>;
     expect(down).toMatchObject({ ok: false, clients: 0, buffered: 0 });
-    expect(down.upstream.lastError).toBe("blip");
-    expect(d.h.err).toEqual(["warning: blip; retrying"]);
+    expect(down.upstream.lastError).toMatch(/^cannot reach the relay at relay\.example \(blip\)/);
+    expect(d.h.err).toEqual([`warning: ${down.upstream.lastError}; retrying`]);
     d.gate.tick(POLL_MS * 2);
     await d.polled(2);
     const up = (await (await fetch(`${d.url}/healthz`)).json()) as Record<string, any>;

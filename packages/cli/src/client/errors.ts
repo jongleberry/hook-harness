@@ -33,6 +33,32 @@ export class RelayError extends Error {
   }
 }
 
+/**
+ * The request never got an HTTP response: DNS, connection or TLS failure, or a sandbox or proxy
+ * blocking the host. Transient, so the pollers retry it. Extends `TypeError`, which is what
+ * `fetch` throws for these, so code that checked for that keeps working.
+ */
+export class RelayUnreachableError extends TypeError {
+  override name = "RelayUnreachableError";
+  readonly host: string;
+  constructor(host: string, cause: unknown) {
+    super(
+      `cannot reach the relay at ${host} (${networkReason(cause)}); ` +
+        `if this runs in a sandbox or behind a proxy, check that it allows ${host}`,
+      { cause },
+    );
+    this.host = host;
+  }
+}
+
+/** undici's `fetch failed` hides the reason in `cause`: prefer its code, e.g. `ENOTFOUND`. */
+function networkReason(error: unknown): string {
+  const cause = (error as { cause?: { code?: unknown; message?: unknown } } | null)?.cause;
+  if (typeof cause?.code === "string") return cause.code;
+  if (typeof cause?.message === "string") return cause.message;
+  return error instanceof Error ? error.message : String(error);
+}
+
 /** HTTP 400: a missing `owner`, or a bad `after` or `filters`. Retrying cannot help, so the pollers throw it. */
 export class BadRequestError extends RelayError {
   override name = "BadRequestError";

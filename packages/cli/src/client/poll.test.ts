@@ -77,8 +77,8 @@ describe("pollEvents", () => {
     sleeps.length = 0;
     const r = relay([() => new TypeError("fetch failed"), () => new Response("", { status: 401 })]);
     const source = pollEvents({ ...conn, fetch: r.fetch, intervalMs: 100 });
-    expect((await source.next()).value).toEqual({
-      error: new TypeError("fetch failed"),
+    expect((await source.next()).value).toMatchObject({
+      error: { name: "RelayUnreachableError", host: "relay.example" },
       owner: "o",
     });
     await expect(source.next()).rejects.toBeInstanceOf(UnauthorizedError);
