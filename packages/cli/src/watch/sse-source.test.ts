@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { reportPendingCalls } from "../test-helpers/pending.ts";
 import { tail } from "../commands/tail.ts";
 import { wait } from "../commands/wait.ts";
 import { harness } from "../test-helpers/ctx.ts";
@@ -78,6 +79,7 @@ describe("wait/tail --source", () => {
   });
 
   it("tail prints NDJSON, reports gaps and retries a dropped stream from the last id", async () => {
+    reportPendingCalls();
     const gapId = encodeCursor({ sk: "g1", seen: [] });
     const { h, calls } = await sourced(
       [
