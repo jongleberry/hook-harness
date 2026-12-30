@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { reportPendingCalls } from "../test-helpers/pending.ts";
 import { gatedSleep, openStream, until } from "../test-helpers/serve.ts";
 import { ev, lastLine, ownersHarness, page } from "../test-helpers/watch.ts";
 import { decodeCursor, encodeCursor } from "../watch/cursor.ts";
@@ -56,6 +57,7 @@ describe("several owners", () => {
   });
 
   it("starts every owner from a single-owner cursor, and a new owner from now", async () => {
+    reportPendingCalls();
     const h = await ownersHarness({ a: [page([])], b: [page([])], c: [page([])] });
     await writeCursor(h.ctx.env, "default", encodeCursor({ sk: "100", seen: [] }));
     await wait(["--owner", "a,b", "--timeout", "1s"], h.ctx);
