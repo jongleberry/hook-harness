@@ -132,9 +132,10 @@ describe("several owners", () => {
       (await (await fetch(`${url}/healthz`)).json()) as { upstream: { cursor: string } };
     await until(() => h.calls.urls.length >= 2, "both polls");
     let owners: Record<string, { sk: string }> | undefined;
-    for (let i = 0; i < 100 && (owners?.a?.sk !== "sa" || owners.b?.sk !== "sb"); i += 1) {
+    await until(async () => {
       owners = decodeCursor((await health()).upstream.cursor).owners;
-    }
+      return owners?.a?.sk === "sa" && owners.b?.sk === "sb";
+    }, "both owners' cursors");
     expect(owners).toMatchObject({ a: { sk: "sa", seen: ["a1"] }, b: { sk: "sb", seen: ["b1"] } });
 
     const from = encodeCursor({ sk: String(Date.parse("2026-11-09T00:00:00Z")), seen: [] });
