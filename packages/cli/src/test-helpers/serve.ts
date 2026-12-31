@@ -31,9 +31,12 @@ export function gatedSleep() {
   };
 }
 
-export async function until(check: () => boolean, label = "condition"): Promise<void> {
+export async function until(
+  check: () => boolean | Promise<boolean>,
+  label = "condition",
+): Promise<void> {
   for (let i = 0; i < 1000; i += 1) {
-    if (check()) return;
+    if (await check()) return;
     await new Promise((resolve) => setTimeout(resolve, 2));
   }
   throw new Error(`timed out waiting for ${label}`);

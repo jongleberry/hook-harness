@@ -1,4 +1,5 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { mkdir, open, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -28,6 +29,11 @@ export async function readCursor(
   }
 }
 
+/**
+ * Overwrites in place. Truncating or replacing a file that was just saved can block for seconds
+ * while the disk flushes the previous save (#110). A shorter cursor is padded with spaces, which
+ * JSON ignores, to cover the old text.
+ */
 export async function writeCursor(
   env: NodeJS.ProcessEnv,
   name: string,
@@ -35,5 +41,11 @@ export async function writeCursor(
 ): Promise<void> {
   const path = cursorPath(env, name);
   await mkdir(join(stateDir(env), "cursors"), { recursive: true });
-  await writeFile(path, `${JSON.stringify({ cursor })}\n`);
+  const file = await open(path, constants.O_WRONLY | constants.O_CREAT);
+  try {
+    const { size } = await file.stat();
+    await file.writeFile(`${JSON.stringify({ cursor }).padEnd(size - 1)}\n`);
+  } finally {
+    await file.close();
+  }
 }
